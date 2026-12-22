@@ -1,9 +1,11 @@
+"""Guest-scoped hostel operations over the fictional JSON data store."""
 import json
 import os
 import tempfile
 import threading
 from datetime import UTC, date, datetime
 from pathlib import Path
+from typing import Literal
 from uuid import uuid4
 
 from app.models.hostel import HostelData
@@ -12,20 +14,19 @@ from app.models.hostel import HostelData
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DATA_FILE = PROJECT_ROOT / "data" / "hostel-data.json"
 _FILE_LOCK = threading.RLock()
+BookingAction = Literal["check_in", "check_out"]
 
 
 class HostelService:
-    """Hostel operations scoped to one trusted, authenticated guest.
-
-    The guest ID is injected by the application/server configuration. It is never
-    accepted as a tool argument supplied by the model or end user.
-    """
+    """Hostel operations scoped to one trusted, authenticated guest."""
 
     def __init__(self, guest_id: str, data_file: Path | None = None) -> None:
         if not guest_id.strip():
             raise ValueError("A trusted guest_id is required")
         self.guest_id = guest_id
-        self.data_file = data_file or Path(os.getenv("HOSTEL_DATA_PATH", str(DEFAULT_DATA_FILE)))
+        self.data_file = data_file or Path(
+            os.getenv("HOSTEL_DATA_PATH", str(DEFAULT_DATA_FILE))
+        )
 
     def _read_raw(self) -> dict:
         if not self.data_file.is_file():
@@ -37,7 +38,8 @@ class HostelService:
         self.data_file.parent.mkdir(parents=True, exist_ok=True)
         with _FILE_LOCK:
             fd, temp_name = tempfile.mkstemp(
-                prefix=f".{self.data_file.name}.", suffix=".tmp",
+                prefix=f".{self.data_file.name}.",
+                suffix=".tmp",
                 dir=self.data_file.parent,
             )
             try:
@@ -67,24 +69,52 @@ class HostelService:
     def get_hostel_information(self) -> dict:
         return self._read_raw()["hostel_info"]
 
-    def request_checkout_change(self, requested_checkout_date: date, reason: str) -> dict:
+    def request_booking_action(
+        self,
+        action: BookingAction,
+        requested_at: datetime | None,
+        reason: str,
+    ) -> dict:
+        """Create a pending check-in or checkout request without mutating booking."""
+        if action not in {"check_in", "check_out"}:
+            raise ValueError("Action must be check_in or check_out.")
         if not reason.strip():
-            raise ValueError("Please provide a reason for the checkout change.")
+            raise ValueError("Please provide a reason for the booking action.")
 
         data = self._read_raw()
-        guest_bookings = [
+        if action == "check_in":
+            eligible_statuses = {"Confirmed", "NotArrived"}
+        else:
+            eligible_statuses = {"CheckedIn"}
+        bookings = [
             item for item in data["bookings"]
             if item["guest_id"] == self.guest_id
-            and item["status"] in {"Confirmed", "CheckedIn"}
+            and item["status"] in eligible_statuses
         ]
-        if not guest_bookings:
-            raise LookupError("No eligible booking was found for your account.")
+        if not bookings:
+            raise LookupError("No eligible booking was found for this action.")
 
-        guest_bookings.sort(key=lambda item: item["check_out_date"])
-        booking = guest_bookings[0]
-        current_checkout = datetime.fromisoformat(booking["check_out_date"]).date()
-        if requested_checkout_date <= current_checkout:
-            raise ValueError("The requested checkout date must be later than the current date.")
+        bookings.sort(key=lambda item: item["check_in_date"])
+        booking = bookings[0]
+        current_check_in = datetime.fromisoformat(booking["check_in_date"])
+        current_check_out = datetime.fromisoformat(booking["check_out_date"])
+
+        if requested_at is None:
+            if action == "check_out":
+                raise ValueError("A checkout date and time are required.")
+            requested_at = datetime.now(current_check_in.tzinfo)
+
+        if requested_at.tzinfo is None and current_check_in.tzinfo is not None:
+            requested_at = requested_at.replace(tzinfo=current_check_in.tzinfo)
+        if action == "check_in":
+            if requested_at < current_check_in or requested_at >= current_check_out:
+                raise ValueError("The requested check-in time is outside the booking window.")
+        else:
+            now = datetime.now(requested_at.tzinfo)
+            if requested_at <= now:
+                raise ValueError("The requested checkout time must be in the future.")
+            if requested_at <= current_check_in:
+                raise ValueError("Checkout must be after the booking check-in time.")
 
         pending = data.setdefault("pending_changes", [])
         existing = next(
@@ -97,41 +127,36 @@ class HostelService:
             None,
         )
         if existing:
-            return {
-                "status": "approval_required",
-                "pending_change_id": existing["pending_change_id"],
-                "booking_id": existing["booking_id"],
-                "current_checkout_date": existing["current_checkout_date"],
-                "requested_checkout_date": existing["requested_checkout_date"],
-                "message": "A checkout change is already awaiting approval.",
-            }
+            return self._pending_result(existing)
 
         pending_change = {
             "pending_change_id": str(uuid4()),
             "guest_id": self.guest_id,
             "booking_id": booking["booking_id"],
-            "current_checkout_date": booking["check_out_date"],
-            "requested_checkout_date": requested_checkout_date.isoformat(),
+            "action": action,
+            "requested_at": requested_at.isoformat(),
+            "previous_status": booking["status"],
             "reason": reason.strip(),
             "status": "Pending",
             "created_at": datetime.now(UTC).isoformat(),
         }
         pending.append(pending_change)
         self._write_raw(data)
+        return self._pending_result(pending_change)
 
+    @staticmethod
+    def _pending_result(pending: dict) -> dict:
         return {
             "status": "approval_required",
-            "pending_change_id": pending_change["pending_change_id"],
-            "booking_id": booking["booking_id"],
-            "current_checkout_date": pending_change["current_checkout_date"],
-            "requested_checkout_date": pending_change["requested_checkout_date"],
-            "message": (
-                "Your request is pending explicit approval. "
-                "The booking has not been changed."
-            ),
+            "pending_change_id": pending["pending_change_id"],
+            "booking_id": pending["booking_id"],
+            "action": pending["action"],
+            "requested_at": pending["requested_at"],
+            "reason": pending["reason"],
+            "message": "The booking has not been changed. Explicit guest approval is required.",
         }
 
-    def apply_approved_checkout_change(
+    def apply_approved_booking_action(
         self, pending_change_id: str, approval_token: str
     ) -> dict:
         from app.mcp_server.approval import verify_approval_token
@@ -151,9 +176,9 @@ class HostelService:
             None,
         )
         if not pending:
-            raise LookupError("Pending checkout change was not found.")
+            raise LookupError("Pending booking action was not found.")
         if pending["status"] != "Pending":
-            raise ValueError("This checkout change is no longer pending.")
+            raise ValueError("This booking action is no longer pending.")
 
         booking = next(
             (
@@ -166,28 +191,68 @@ class HostelService:
         if not booking:
             raise LookupError("The booking associated with this request was not found.")
 
-        if claims["booking_id"] != booking["booking_id"]:
-            raise PermissionError("Approval does not match this booking.")
-        if claims["requested_checkout_date"] != pending["requested_checkout_date"]:
-            raise PermissionError("Approval does not match the requested checkout date.")
+        requested_at = pending["requested_at"]
+        if (
+            claims.get("booking_id") != booking["booking_id"]
+            or claims.get("action") != pending["action"]
+            or claims.get("requested_at") != requested_at
+        ):
+            raise PermissionError("Approval does not match the exact pending action.")
 
-        old_checkout = booking["check_out_date"]
-        old_dt = datetime.fromisoformat(old_checkout)
-        requested_date = date.fromisoformat(pending["requested_checkout_date"])
-        booking["check_out_date"] = datetime.combine(
-            requested_date, old_dt.timetz()
-        ).isoformat()
+        action = pending["action"]
+        previous_status = booking["status"]
+        if action == "check_in":
+            booking["check_in_date"] = requested_at
+            booking["status"] = "CheckedIn"
+        elif action == "check_out":
+            booking["check_out_date"] = requested_at
+            if datetime.fromisoformat(requested_at) <= datetime.now(
+                datetime.fromisoformat(requested_at).tzinfo
+            ):
+                booking["status"] = "CheckedOut"
+        else:
+            raise ValueError("Unsupported pending booking action.")
+
         pending["status"] = "Approved"
         pending["approved_at"] = datetime.now(UTC).isoformat()
         self._write_raw(data)
-
         return {
             "status": "updated",
+            "action": action,
             "booking_id": booking["booking_id"],
-            "previous_checkout_date": old_checkout,
-            "new_checkout_date": booking["check_out_date"],
-            "message": "The approved checkout change has been applied.",
+            "previous_status": previous_status,
+            "new_status": booking["status"],
+            "requested_at": requested_at,
+            "message": f"The approved {action.replace('_', ' ')} action has been applied.",
         }
+
+    # Backward-compatible service methods retained for earlier checkout tests.
+    def request_checkout_change(self, requested_checkout_date: date, reason: str) -> dict:
+        data = self._read_raw()
+        eligible = [
+            item for item in data["bookings"]
+            if item["guest_id"] == self.guest_id and item["status"] == "CheckedIn"
+        ]
+        if not eligible:
+            raise LookupError("No eligible booking was found for your account.")
+        eligible.sort(key=lambda item: item["check_out_date"])
+        old_checkout = datetime.fromisoformat(eligible[0]["check_out_date"])
+        requested_at = (
+            datetime.combine(requested_checkout_date, old_checkout.timetz())
+            if isinstance(requested_checkout_date, date)
+            else requested_checkout_date
+        )
+        result = self.request_booking_action("check_out", requested_at, reason)
+        return {
+            **result,
+            "current_checkout_date": old_checkout.isoformat(),
+            "requested_checkout_date": requested_at.date().isoformat(),
+        }
+
+    def apply_approved_checkout_change(
+        self, pending_change_id: str, approval_token: str
+    ) -> dict:
+        return self.apply_approved_booking_action(pending_change_id, approval_token)
 
 
 def load_hostel_data(path: Path | None = None) -> HostelData:
@@ -195,8 +260,6 @@ def load_hostel_data(path: Path | None = None) -> HostelData:
     data_file = path or DEFAULT_DATA_FILE
     if not data_file.is_file():
         raise FileNotFoundError(f"Hostel data file not found: {data_file}")
-
     with data_file.open("r", encoding="utf-8") as file:
         raw_data = json.load(file)
-
     return HostelData.model_validate(raw_data)
