@@ -3,7 +3,7 @@ import json
 import os
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from dotenv import load_dotenv
 from langchain.agents import create_agent
@@ -12,12 +12,21 @@ from langchain_mcp_adapters.client import MultiServerMCPClient
 from langchain_openai import ChatOpenAI
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.types import interrupt
+from pydantic import BaseModel
 
 from app.agent.prompts import SYSTEM_PROMPT
 from app.mcp_server.approval import issue_approval_token
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+
+class BookingActionInput(BaseModel):
+    """Only the fields the model is permitted to provide."""
+
+    action: Literal["check_in", "check_out"]
+    reason: str
+    requested_at: str | None = None
 
 
 def _as_dict(value: Any) -> dict:
@@ -98,21 +107,11 @@ async def create_concierge_agent(
     action_tool = tools_by_name["request_booking_action"]
 
     async def request_action_with_human_approval(
-        action: str | None = None,
-        reason: str | None = None,
+        action: Literal["check_in", "check_out"],
+        reason: str,
         requested_at: str | None = None,
-        pending_change_id: str | None = None,
-        approval_token: str | None = None,
     ) -> str:
-        """Request an action and pause for approval; never accept model-supplied grants."""
-        if pending_change_id is not None or approval_token is not None:
-            return json.dumps(
-                {"status": "rejected", "message": "Approval credentials are application-only."}
-            )
-        if action is None or reason is None:
-            return json.dumps(
-                {"status": "invalid_request", "message": "Action and reason are required."}
-            )
+        """Request an action and pause for explicit guest approval."""
 
         request_result = _as_dict(
             await action_tool.ainvoke(
@@ -176,11 +175,10 @@ async def create_concierge_agent(
             "Request a check-in or checkout action. This always pauses for explicit "
             "guest approval before changing a booking. Use action check_in or check_out. "
             "For checkout, provide requested_at as ISO 8601 date-time with timezone. "
-            "Never supply pending_change_id or approval_token; those are application-only. "
             "If the action is unclear, ask the guest before calling this tool."
         ),
         coroutine=request_action_with_human_approval,
-        args_schema=action_tool.args_schema,
+        args_schema=BookingActionInput,
     )
 
     agent_tools = [booking_tool, booking_action_tool]
