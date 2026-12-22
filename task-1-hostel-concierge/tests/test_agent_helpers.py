@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 
 from app.agent.graph import _as_dict
@@ -23,11 +25,7 @@ async def test_langgraph_agent_connects_to_mcp_server(monkeypatch, tmp_path) -> 
     from app.agent.graph import create_concierge_agent
 
     data_path = tmp_path / "hostel-data.json"
-    source = (
-        __import__("pathlib").Path(__file__).resolve().parents[1]
-        / "data"
-        / "hostel-data.json"
-    )
+    source = Path(__file__).resolve().parents[1] / "data" / "hostel-data.json"
     data_path.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
     monkeypatch.setenv("HOSTEL_APPROVAL_SECRET", "test-secret-that-is-at-least-32-chars")
     monkeypatch.setenv("HOSTEL_DATA_PATH", str(data_path))
