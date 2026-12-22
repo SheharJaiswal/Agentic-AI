@@ -2,7 +2,7 @@ import json
 import os
 import tempfile
 import threading
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from pathlib import Path
 from uuid import uuid4
 
@@ -115,7 +115,7 @@ class HostelService:
             "requested_checkout_date": requested_checkout_date.isoformat(),
             "reason": reason.strip(),
             "status": "Pending",
-            "created_at": datetime.now(timezone.utc).isoformat(),
+            "created_at": datetime.now(UTC).isoformat(),
         }
         pending.append(pending_change)
         self._write_raw(data)
@@ -126,7 +126,10 @@ class HostelService:
             "booking_id": booking["booking_id"],
             "current_checkout_date": pending_change["current_checkout_date"],
             "requested_checkout_date": pending_change["requested_checkout_date"],
-            "message": "Your request is pending explicit approval. The booking has not been changed.",
+            "message": (
+                "Your request is pending explicit approval. "
+                "The booking has not been changed."
+            ),
         }
 
     def apply_approved_checkout_change(
@@ -178,7 +181,7 @@ class HostelService:
             requested_date, old_dt.timetz()
         ).isoformat()
         pending["status"] = "Approved"
-        pending["approved_at"] = datetime.now(timezone.utc).isoformat()
+        pending["approved_at"] = datetime.now(UTC).isoformat()
         self._write_raw(data)
 
         return {
