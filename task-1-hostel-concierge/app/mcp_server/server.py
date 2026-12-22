@@ -14,12 +14,11 @@ from datetime import date
 from dotenv import load_dotenv
 from mcp.server.fastmcp import FastMCP
 
-load_dotenv()
-
 from app.services.hostel_service import HostelService
 
 
 def create_server() -> FastMCP:
+    load_dotenv()
     guest_id = os.getenv("HOSTEL_GUEST_ID", "").strip()
     if not guest_id:
         raise RuntimeError(
