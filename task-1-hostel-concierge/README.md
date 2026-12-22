@@ -4,14 +4,9 @@ A single AI concierge agent for a fictional hostel. The application demonstrates
 
 ## Technology
 
-- Python 3.12
-- FastAPI
-- LangGraph
-- LangChain OpenAI integration
-- MCP Python SDK
-- Pydantic
-- JSON mock data
-- SQLite LangGraph checkpointer
+- Python 3.12, FastAPI, LangGraph, LangChain OpenAI integration
+- MCP Python SDK (stdio transport)
+- Pydantic, JSON mock data, SQLite LangGraph checkpointer
 - Pytest and Ruff
 
 ## Architecture
@@ -21,34 +16,24 @@ Authenticated Guest / Chat UI
           |
           v
       FastAPI API
-          |  Injects trusted guest_id and session_id
+          | Injects trusted guest_id and session_id
           v
     LangGraph Concierge
-          |  MCP client
+          | MCP client
           v
      MCP Tool Server
        |        |
        v        v
-  Read tools  Checkout change tools
+  Read tools  Checkout request / approval tools
        |        |
        +----+---+
             v
       JSON mock data
 
 LangGraph state/checkpointing stores conversation progress. A human approval gate
-pauses a pending checkout change; the action service independently validates the
-approval before applying the update.
+pauses a pending checkout change; the action service independently validates a
+signed approval grant before applying the update.
 ```
-
-## Assignment scope
-
-- Answer questions about the authenticated guest's booking and hostel information.
-- Prevent access to another guest's booking.
-- Request checkout changes without applying them immediately.
-- Pause for explicit human approval before applying a checkout change.
-- Keep a bounded agent execution loop.
-- Decline unrelated requests.
-- Use mock data only; no real hostel integrations.
 
 ## Project layout
 
@@ -59,14 +44,15 @@ task-1-hostel-concierge/
 │   ├── agent/
 │   ├── core/
 │   ├── mcp_server/
+│   │   ├── approval.py
+│   │   └── server.py
 │   ├── models/
 │   └── services/
 ├── data/
 ├── docs/
 ├── tests/
 ├── .env.example
-├── pyproject.toml
-└── README.md
+└── pyproject.toml
 ```
 
 ## Setup
@@ -79,25 +65,64 @@ uv sync --all-groups
 Copy-Item .env.example .env
 ```
 
-Add an LLM API key to `.env` before starting the agent. Never commit real secrets.
+Edit `.env` and set a strong random `HOSTEL_APPROVAL_SECRET` (at least 32
+characters). Never commit real secrets.
 
-## Run
+## Run the MCP server locally
 
-The implementation is being developed milestone by milestone. Start with data/model tests:
+For this development milestone, the MCP server is scoped to one guest using
+trusted process configuration. The guest ID is deliberately not an MCP tool
+argument. In the integrated application, the API will supply identity from its
+authenticated session and create a guest-scoped MCP connection.
+
+```powershell
+$env:HOSTEL_GUEST_ID = "guest-1001"
+$env:HOSTEL_APPROVAL_SECRET = "replace-with-a-random-secret-of-at-least-32-chars"
+uv run python -m app.mcp_server.server
+```
+
+The server communicates over stdio. Configure an MCP client to launch this
+command from this project directory.
+
+## MCP tools
+
+| Tool | Intended caller | Effect |
+|---|---|---|
+| `get_my_booking` | Agent | Read only authenticated guest's booking |
+| `get_hostel_information` | Agent | Read public hostel information |
+| `request_checkout_change` | Agent | Create a pending request; no booking mutation |
+| `approve_checkout_change` | Trusted application only | Apply a change with a signed approval grant |
+
+**Important:** Do not expose `approve_checkout_change` to the LLM's tool list.
+The application issues a short-lived HMAC grant only after explicit guest
+approval. The MCP tool validates the grant against the guest, pending request,
+booking, and exact requested checkout date.
+
+See [MCP tool security and local setup](docs/mcp-tools.md) and
+[architecture decisions](docs/architecture.md).
+
+## Tests
 
 ```powershell
 uv run pytest -v
 uv run ruff check app tests
 ```
 
-## Security notes
+## Assignment scope and security
 
-- Guest identity must come from a trusted authenticated application context, never from a user prompt or model-generated tool argument.
-- MCP tools must enforce guest ownership on every read and write.
-- A pending approval must be bound to the guest, booking, requested checkout date, and pending change ID.
-- The approval endpoint must validate the pending change server-side. A LangGraph interrupt is a workflow pause, not an authorization control.
-- Do not expose raw JSON records or other guests' personal data to the model.
+- Guest identity comes from trusted application context, never a user prompt.
+- Every read and write is scoped to that guest.
+- Checkout requests are pending until explicitly approved.
+- Approval is checked server-side; a LangGraph interrupt alone is not authorization.
+- The agent has a bounded execution limit.
+- Unrelated requests are declined.
+- Mock data only; no real hostel integrations.
 
-## Status
+## Implementation status
 
-Foundation and mock-data milestone. Subsequent milestones add the MCP server, LangGraph graph, approval/resume flow, API endpoints, and scenario tests.
+- [x] Foundation, mock data, Pydantic models, JSON loader
+- [x] Guest-scoped hostel service and MCP server tools
+- [x] Pending checkout request and signed approval grant validation
+- [ ] LangGraph MCP client and agent graph
+- [ ] FastAPI guest/session context and approval UI/API
+- [ ] End-to-end scenario tests and demo
