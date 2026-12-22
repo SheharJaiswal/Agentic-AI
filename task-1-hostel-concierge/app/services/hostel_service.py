@@ -25,7 +25,7 @@ class HostelService:
         if not guest_id.strip():
             raise ValueError("A trusted guest_id is required")
         self.guest_id = guest_id
-        self.data_file = data_file or DEFAULT_DATA_FILE
+        self.data_file = data_file or Path(os.getenv("HOSTEL_DATA_PATH", str(DEFAULT_DATA_FILE)))
 
     def _read_raw(self) -> dict:
         if not self.data_file.is_file():
