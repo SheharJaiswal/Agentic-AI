@@ -101,6 +101,62 @@ booking, and exact requested checkout date.
 See [MCP tool security and local setup](docs/mcp-tools.md) and
 [architecture decisions](docs/architecture.md).
 
+## LangGraph agent
+
+The LangGraph ReAct agent is connected to the MCP server through
+`langchain-mcp-adapters`. The LLM receives only these tools:
+
+- `get_my_booking`
+- `get_hostel_information`
+- `request_checkout_change`
+
+The approval-only MCP tool is not in the LLM tool list. The checkout tool
+creates a pending request and uses LangGraph `interrupt()` to pause the
+conversation. On explicit approval, trusted graph code creates a short-lived
+signed grant and invokes the approval-only MCP tool.
+
+### Configure and run a conversation
+
+Set `OPENAI_API_KEY`, `HOSTEL_APPROVAL_SECRET`, and the model name in `.env`.
+The guest ID passed to the runner must come from authenticated application
+context; this local example uses the mock guest ID for development only.
+
+```python
+import asyncio
+from app.agent.runtime import run_conversation
+
+async def main():
+    result = await run_conversation(
+        guest_id="guest-1001",
+        session_id="demo-session-001",
+        message="Can you tell me my booking details?",
+    )
+    print(result)
+
+asyncio.run(main())
+```
+
+When a checkout change is requested, LangGraph returns an interrupt payload.
+Display the exact current and requested dates to the guest. After the guest
+chooses, resume the same thread:
+
+```python
+result = await run_conversation(
+    guest_id="guest-1001",
+    session_id="demo-session-001",
+    message="",
+    approval={"approved": True},
+)
+```
+
+Use `{"approved": False}` to reject. The same `session_id` is required to
+resume the saved graph state. The approval decision must come from an explicit
+guest interaction, never from the model.
+
+The runner uses SQLite checkpointing at `CHECKPOINT_DB` and enforces
+`MAX_AGENT_STEPS` as the LangGraph recursion limit. The FastAPI layer and
+authenticated session integration are the next milestone.
+
 ## Tests
 
 ```powershell
