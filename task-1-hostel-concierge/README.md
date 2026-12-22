@@ -1,6 +1,8 @@
 # Task 1 — Sunrise Hostel Concierge
 
-A single AI concierge agent for a fictional hostel. It demonstrates an LLM tool-calling loop, an MCP server, authenticated guest context, human approval for a consequential booking change, conversation history, and bounded execution.
+A single AI concierge agent for a fictional hostel. It demonstrates an LLM
+tool-calling loop, MCP-hosted tools, authenticated guest context, human approval
+for consequential booking actions, conversation history and bounded execution.
 
 ## Technology
 
@@ -21,11 +23,11 @@ Guest / API client
   -> HostelService -> hostel-data.json
   -> tool result -> LLM response -> API transcript
 
-Checkout change:
-  agent -> request pending change -> LangGraph interrupt
+Check-in / checkout action:
+  agent -> create pending action -> LangGraph interrupt
   -> guest approves/rejects -> graph resumes same checkpoint
   -> trusted code issues HMAC grant -> approval-only MCP tool
-  -> service validates grant and updates JSON only after approval
+  -> service validates guest + booking + action + exact timestamp
 ```
 
 The model never receives a guest ID, room selector, approval token, or the
@@ -51,7 +53,7 @@ task-1-hostel-concierge/
 
 ## Setup
 
-Install Python 3.12 and [uv](https://docs.astral.sh/uv/), then run:
+Install Python 3.12 and [uv](https://docs.astral.sh/uv/), then:
 
 ```powershell
 cd task-1-hostel-concierge
@@ -63,8 +65,8 @@ Edit `.env`:
 
 - Set `OPENAI_API_KEY`.
 - Set `HOSTEL_APPROVAL_SECRET` to a random secret of at least 32 characters.
-- Set `HOSTEL_DEMO_TOKENS` to a JSON object mapping a random bearer token to
-  a mock guest ID, e.g. `{"my-long-random-token":"guest-1001"}`.
+- Set `HOSTEL_DEMO_TOKENS` to a JSON object mapping an opaque random bearer
+  token to a mock guest ID, e.g. `{"my-long-random-token":"guest-1001"}`.
 - `MAX_AGENT_STEPS` defaults to 8.
 - `CHECKPOINT_DB` and `API_SESSION_DB` are local SQLite paths.
 
@@ -79,14 +81,12 @@ uv run uvicorn app.api.main:app --reload
 Open `http://127.0.0.1:8000/docs`. Use the bearer token configured for
 `guest-1001` (Rahul, room 305) with the Authorize control.
 
-Endpoints:
-
 | Method | Endpoint | Purpose |
 |---|---|---|
 | GET | `/health` | Liveness |
 | POST | `/api/chat` | Start or continue a conversation |
 | GET | `/api/conversations/{session_id}` | Read the guest's own conversation |
-| POST | `/api/approvals/{session_id}` | Approve or reject a pending check-in/checkout action |
+| POST | `/api/approvals/{session_id}` | Approve or reject a pending booking action |
 
 See [FastAPI API guide](docs/api.md) for request examples.
 
@@ -96,13 +96,15 @@ See [FastAPI API guide](docs/api.md) for request examples.
 |---|---|---|
 | `get_my_booking` | LLM | Read only the authenticated guest's booking |
 | `get_hostel_information` | LLM | Read public hostel information |
-| `request_checkout_change` | LLM | Create a pending request; does not mutate booking |
-| `approve_checkout_change` | Trusted graph code only | Apply the exact change with a signed HMAC grant |
+| `request_booking_action` | LLM | Request check-in or checkout; no mutation before approval |
+| `approve_booking_action` | Trusted graph code only | Apply the exact action with a signed HMAC grant |
 
-The approval-only tool is deliberately excluded from the LLM tool list. A
-LangGraph interrupt pauses the workflow, but the service independently checks
-the signature, guest, pending request, booking and requested date. A client
-boolean or model statement alone cannot update a booking.
+The action tool accepts `check_in` or `check_out`. Checkout requires an exact
+ISO 8601 timestamp, including time and timezone. The approval-only tool is
+excluded from the LLM tool list. A LangGraph interrupt pauses the workflow,
+but the service independently checks the signature, guest, pending request,
+booking, action and exact timestamp. A client boolean or model statement alone
+cannot update a booking.
 
 See [MCP trust boundaries](docs/mcp-tools.md) and
 [architecture decisions](docs/architecture.md).
@@ -110,14 +112,15 @@ See [MCP trust boundaries](docs/mcp-tools.md) and
 ## Mock scenarios
 
 The JSON file contains six fictional guests, including confirmed, checked-in,
-checked-out and not-yet-arrived bookings. The required evaluation scenarios are:
+checked-out and not-yet-arrived bookings. Required evaluation scenarios:
 
 - **R1:** guest asks for their own room and checkout details.
-- **R2:** guest requests checkout at 7:00 AM; exact timestamp is not applied until explicit approval.
+- **R2:** guest requests checkout at 7:00 AM; the exact timestamp is not applied
+  until explicit approval.
 - **R3:** guest in room 305 asks for room 204 details; access is denied.
-- **R4:** guest asks for weather; the hostel concierge declines the unrelated task.
-- **Extra:** invalid booking action, approval rejection, cross-guest session
-  isolation, tool failure handling and configured step-limit stop.
+- **R4:** guest asks for weather; the concierge declines the unrelated request.
+- **Extra:** check-in approval, invalid action/timestamp, approval rejection,
+  cross-guest session isolation, tool-failure handling and configured step limit.
 
 ## Run tests and lint
 
@@ -142,10 +145,11 @@ Capture actual screenshots during the live run and save them under
 - [x] Trusted authenticated guest context; no user/model-selected identity
 - [x] Guest-scoped booking lookup and public hostel information
 - [x] Check-in and checkout actions pause for human approval before mutation
+- [x] Checkout supports exact date/time; approval grant binds the timestamp
 - [x] Approval-only MCP tool protected by a signed, short-lived grant
 - [x] Conversation history, SQLite checkpointing and session ownership
 - [x] Configurable step limit with a user-facing stop response
-- [x] Invalid booking actions, timestamps and ineligible booking states rejected
+- [x] Invalid actions, timestamps and ineligible booking states rejected
 - [x] Cross-room/cross-guest isolation and unrelated-request policy
 - [x] API, service and scenario tests plus CI workflow
 - [x] Architecture note, API/MCP documentation, scenario traces and timed demo guide
@@ -153,7 +157,7 @@ Capture actual screenshots during the live run and save them under
 
 ## Demo-only limitations
 
-The bearer-token map and JSON file are intentionally simple assignment
-adapters, not production identity or persistence systems. A production system
-would replace them with verified OIDC/JWT authentication, durable transactional
-storage, audit logging and operational secret management.
+The bearer-token map and JSON file are assignment adapters, not production
+identity or persistence systems. Production deployment would replace them with
+verified OIDC/JWT authentication, durable transactional storage, audit logging
+and operational secret management.
