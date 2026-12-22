@@ -21,7 +21,7 @@ async def run_conversation(
 ) -> dict[str, Any]:
     """Run or resume one guest conversation using durable SQLite state.
 
-    Pass approval={"approved": True} or { "approved": False } only when resuming
+    Pass approval={"approved": True} or {"approved": False} only when resuming
     a pending LangGraph interrupt after collecting the guest's explicit choice.
     """
     load_dotenv()
