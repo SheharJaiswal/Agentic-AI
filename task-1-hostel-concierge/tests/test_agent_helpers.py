@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 
 from app.agent.graph import _as_dict
+from app.agent.runtime import run_conversation
 
 
 def test_as_dict_accepts_dictionary() -> None:
@@ -35,5 +36,6 @@ async def test_langgraph_agent_connects_to_mcp_server(monkeypatch, tmp_path) -> 
         model=ChatOpenAI(model="gpt-4o-mini", api_key="test-key"),
     )
 
-    assert "agent" in graph.nodes
+    assert "model" in graph.nodes
     assert "tools" in graph.nodes
+    assert callable(run_conversation)
