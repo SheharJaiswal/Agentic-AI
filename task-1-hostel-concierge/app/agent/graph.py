@@ -7,11 +7,11 @@ from typing import Any
 
 from dotenv import load_dotenv
 from langchain_core.tools import StructuredTool
+from langchain_mcp_adapters.client import MultiServerMCPClient
 from langchain_openai import ChatOpenAI
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.prebuilt import create_react_agent
 from langgraph.types import interrupt
-from langchain_mcp_adapters.client import MultiServerMCPClient
 
 from app.agent.prompts import SYSTEM_PROMPT
 from app.mcp_server.approval import issue_approval_token
@@ -63,7 +63,10 @@ async def create_concierge_agent(
     if len(approval_secret.encode("utf-8")) < 32:
         raise RuntimeError("HOSTEL_APPROVAL_SECRET must contain at least 32 characters.")
 
-    data_path = os.getenv("HOSTEL_DATA_PATH", str(PROJECT_ROOT / "data" / "hostel-data.json"))
+    data_path = os.getenv(
+        "HOSTEL_DATA_PATH",
+        str(PROJECT_ROOT / "data" / "hostel-data.json"),
+    )
     mcp_client = MultiServerMCPClient(
         {
             "sunrise_hostel": {
@@ -113,9 +116,8 @@ async def create_concierge_agent(
         if request_result.get("status") != "approval_required":
             return json.dumps(request_result)
 
-        # interrupt() checkpoints the graph and returns control to the application.
-        # On resume the tool node replays; request creation is idempotent for an
-        # already-pending request, so the same pending change is recovered.
+        # The request operation is idempotent while a request is pending. This
+        # allows the tool node to replay safely when the interrupt is resumed.
         decision = interrupt(
             {
                 "type": "checkout_change_approval",
@@ -138,7 +140,10 @@ async def create_concierge_agent(
             return json.dumps(
                 {
                     "status": "rejected",
-                    "message": "The checkout change was not approved. Your booking is unchanged.",
+                    "message": (
+                        "The checkout change was not approved. "
+                        "Your booking is unchanged."
+                    ),
                 }
             )
 
