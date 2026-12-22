@@ -88,8 +88,8 @@ async def create_concierge_agent(
     required = {
         "get_my_booking",
         "get_hostel_information",
-        "request_checkout_change",
-        "approve_checkout_change",
+        "request_booking_action",
+        "approve_booking_action",
     }
     missing = required.difference(tools_by_name)
     if missing:
@@ -97,38 +97,38 @@ async def create_concierge_agent(
 
     booking_tool = tools_by_name["get_my_booking"]
     information_tool = tools_by_name["get_hostel_information"]
-    request_tool = tools_by_name["request_checkout_change"]
-    approval_tool = tools_by_name["approve_checkout_change"]
+    request_tool = tools_by_name["request_booking_action"]
+    approval_tool = tools_by_name["approve_booking_action"]
 
-    async def request_checkout_with_human_approval(
-        requested_checkout_date: str,
+    async def request_action_with_human_approval(
+        action: str,
         reason: str,
+        requested_at: str | None = None,
     ) -> str:
-        """Request a later checkout date and pause for explicit guest approval."""
+        """Create a pending check-in/out action and pause for guest approval."""
         request_result = _as_dict(
             await request_tool.ainvoke(
                 {
-                    "requested_checkout_date": requested_checkout_date,
+                    "action": action,
                     "reason": reason,
+                    "requested_at": requested_at,
                 }
             )
         )
         if request_result.get("status") != "approval_required":
             return json.dumps(request_result)
 
-        # The request operation is idempotent while a request is pending. This
-        # allows the tool node to replay safely when the interrupt is resumed.
         decision = interrupt(
             {
-                "type": "checkout_change_approval",
-                "title": "Approve checkout date change?",
+                "type": "booking_action_approval",
+                "title": f"Approve {action.replace('_', ' ')}?",
                 "booking_id": request_result["booking_id"],
-                "current_checkout_date": request_result["current_checkout_date"],
-                "requested_checkout_date": request_result["requested_checkout_date"],
+                "action": request_result["action"],
+                "requested_at": request_result["requested_at"],
                 "reason": reason,
                 "message": (
                     "The booking will only be changed if you explicitly approve "
-                    "this exact request."
+                    "this exact action and time."
                 ),
             }
         )
@@ -141,7 +141,7 @@ async def create_concierge_agent(
                 {
                     "status": "rejected",
                     "message": (
-                        "The checkout change was not approved. "
+                        f"The {action.replace('_', ' ')} action was not approved. "
                         "Your booking is unchanged."
                     ),
                 }
@@ -151,7 +151,8 @@ async def create_concierge_agent(
             guest_id=guest_id,
             pending_change_id=request_result["pending_change_id"],
             booking_id=request_result["booking_id"],
-            requested_checkout_date=request_result["requested_checkout_date"],
+            action=request_result["action"],
+            requested_at=request_result["requested_at"],
         )
         applied = await approval_tool.ainvoke(
             {
@@ -161,18 +162,20 @@ async def create_concierge_agent(
         )
         return json.dumps(_as_dict(applied))
 
-    checkout_tool = StructuredTool.from_function(
-        name="request_checkout_change",
+    booking_action_tool = StructuredTool.from_function(
+        name="request_booking_action",
         description=(
-            "Request a later checkout date. This always pauses for explicit guest "
-            "approval before changing the booking. Provide date as YYYY-MM-DD and a reason."
+            "Request a check-in or checkout action. This always pauses for explicit "
+            "guest approval before changing a booking. Use action check_in or check_out. "
+            "For checkout, provide requested_at as ISO 8601 date-time with timezone. "
+            "If the action is unclear, ask the guest before calling this tool."
         ),
-        coroutine=request_checkout_with_human_approval,
+        coroutine=request_action_with_human_approval,
         args_schema=request_tool.args_schema,
     )
 
-    # Deliberately exclude approve_checkout_change from the LLM-visible tools.
-    agent_tools = [booking_tool, information_tool, checkout_tool]
+    # The approval-only MCP tool is never exposed to the LLM.
+    agent_tools = [booking_tool, information_tool, booking_action_tool]
     chat_model = model or ChatOpenAI(
         model=os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
         temperature=0,
