@@ -106,8 +106,8 @@ but the service independently checks the signature, guest, pending request,
 booking, action and exact timestamp. A client boolean or model statement alone
 cannot update a booking.
 
-See [MCP trust boundaries](docs/mcp-tools.md) and
-[architecture decisions](docs/architecture.md).
+See [MCP trust boundaries](docs/mcp-tools.md), [architecture decisions](docs/architecture.md),
+and the [half-page design note](docs/design-note.md).
 
 ## Mock scenarios
 
@@ -136,7 +136,8 @@ GitHub Actions runs the test and lint checks on pushes and pull requests.
 Follow the timed [2–3 minute demo script](docs/demo-script.md). Expected
 request/tool sequences are in [scenario traces](docs/scenario-traces.md).
 Capture actual screenshots during the live run and save them under
-`docs/evidence/`; do not represent expected traces as captured screenshots.
+`docs/evidence/`; see the [evidence checklist](docs/evidence/README.md). Do not
+represent expected traces as captured screenshots.
 
 ## Assignment completion checklist
 
