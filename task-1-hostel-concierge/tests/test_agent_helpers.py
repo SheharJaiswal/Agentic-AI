@@ -39,3 +39,12 @@ async def test_langgraph_agent_connects_to_mcp_server(monkeypatch, tmp_path) -> 
     assert "model" in graph.nodes
     assert "tools" in graph.nodes
     assert callable(run_conversation)
+
+def test_model_booking_action_schema_does_not_expose_approval_credentials() -> None:
+    from app.agent.graph import BookingActionInput
+
+    assert set(BookingActionInput.model_fields) == {
+        "action",
+        "reason",
+        "requested_at",
+    }
