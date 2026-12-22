@@ -20,13 +20,18 @@ async def run_conversation(
 ) -> dict[str, Any]:
     """Run or resume one guest conversation using durable SQLite state.
 
-    Pass approval={"approved": True} or {"approved": False} only when resuming
+    Pass approval={"approved": True} or { "approved": False } only when resuming
     a pending LangGraph interrupt after collecting the guest's explicit choice.
     """
     if not guest_id.strip() or not session_id.strip():
         raise ValueError("Authenticated guest_id and session_id are required.")
 
-    db_path = Path(os.getenv("CHECKPOINT_DB", str(PROJECT_ROOT / "data" / "checkpoints.sqlite")))
+    db_path = Path(
+        os.getenv(
+            "CHECKPOINT_DB",
+            str(PROJECT_ROOT / "data" / "checkpoints.sqlite"),
+        )
+    )
     db_path.parent.mkdir(parents=True, exist_ok=True)
 
     async with AsyncSqliteSaver.from_conn_string(str(db_path)) as checkpointer:
