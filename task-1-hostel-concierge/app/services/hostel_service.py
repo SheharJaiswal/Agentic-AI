@@ -43,7 +43,7 @@ class HostelService:
             try:
                 with os.fdopen(fd, "w", encoding="utf-8") as file:
                     json.dump(data, file, indent=2)
-                    file.write("\\n")
+                    file.write("\n")
                 os.replace(temp_name, self.data_file)
             finally:
                 if os.path.exists(temp_name):
