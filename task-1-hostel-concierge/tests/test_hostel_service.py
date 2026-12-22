@@ -24,7 +24,7 @@ def test_booking_is_scoped_to_authenticated_guest(data_file: Path) -> None:
 
     assert rahul.get_my_booking()["bookings"][0]["room_number"] == "305"
     assert priya.get_my_booking()["bookings"][0]["room_number"] == "204"
-    assert "guest_id" not in rahul.get_my_booking()
+    assert "guest_id" not in rahul.get_my_booking()["bookings"][0]
 
 
 def test_checkout_request_does_not_change_booking(data_file: Path) -> None:
