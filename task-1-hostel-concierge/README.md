@@ -121,6 +121,22 @@ Set `OPENAI_API_KEY`, `HOSTEL_APPROVAL_SECRET`, and the model name in `.env`.
 The guest ID passed to the runner must come from authenticated application
 context; this local example uses the mock guest ID for development only.
 
+## FastAPI application
+
+The authenticated HTTP layer is now available. Configure `HOSTEL_DEMO_TOKENS`
+as a JSON map of random bearer tokens to mock guest IDs, then run:
+
+```powershell
+$env:HOSTEL_DEMO_TOKENS = '{"paste-a-long-random-token-here":"guest-1001"}'
+uv run uvicorn app.api.main:app --reload
+```
+
+The API exposes `POST /api/chat`, `GET /api/conversations/{session_id}`, and
+`POST /api/approvals/{session_id}`. Guest identity is resolved from the
+server-side bearer-token map; the client cannot set `guest_id`. The token map
+is a demo authentication adapter only. See [FastAPI API guide](docs/api.md)
+for request examples and production-authentication notes.
+
 ```python
 import asyncio
 from app.agent.runtime import run_conversation
@@ -154,8 +170,8 @@ resume the saved graph state. The approval decision must come from an explicit
 guest interaction, never from the model.
 
 The runner uses SQLite checkpointing at `CHECKPOINT_DB` and enforces
-`MAX_AGENT_STEPS` as the LangGraph recursion limit. The FastAPI layer and
-authenticated session integration are the next milestone.
+`MAX_AGENT_STEPS` as the LangGraph recursion limit. The FastAPI layer stores conversation ownership and transcript metadata in
+SQLite; LangGraph checkpoints retain the actual agent state.
 
 ## Tests
 
@@ -180,5 +196,5 @@ uv run ruff check app tests
 - [x] Guest-scoped hostel service and MCP server tools
 - [x] Pending checkout request and signed approval grant validation
 - [ ] LangGraph MCP client and agent graph
-- [ ] FastAPI guest/session context and approval UI/API
+- [x] FastAPI bearer authentication, guest/session context, chat and approval API
 - [ ] End-to-end scenario tests and demo
