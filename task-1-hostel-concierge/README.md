@@ -148,7 +148,7 @@ represent expected traces as captured screenshots.
 - [x] Guest-scoped booking lookup and public hostel information
 - [x] Check-in and checkout actions pause for human approval before mutation
 - [x] Checkout supports exact date/time; approval grant binds the timestamp
-- [x] Approval-only MCP tool protected by a signed, short-lived grant
+- [x] Application-only approval branch protected by a signed, short-lived grant
 - [x] Conversation history, SQLite checkpointing and session ownership
 - [x] Configurable step limit with a user-facing stop response
 - [x] Invalid actions, timestamps and ineligible booking states rejected
