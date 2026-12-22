@@ -53,7 +53,7 @@ async def create_concierge_agent(
     """Create a guest-scoped LangGraph agent.
 
     The guest_id must come from authenticated application context, never from
-    the chat prompt. The approval-only MCP tool is kept out of the model toolset.
+    the chat prompt. Approval tokens are created only inside trusted graph code.
     """
     load_dotenv()
     if not guest_id.strip():
@@ -85,29 +85,37 @@ async def create_concierge_agent(
     mcp_tools = await mcp_client.get_tools()
     tools_by_name = {tool.name: tool for tool in mcp_tools}
 
-    required = {
-        "get_my_booking",
-        "get_hostel_information",
-        "request_booking_action",
-        "approve_booking_action",
-    }
+    required = {"get_my_booking", "request_booking_action"}
     missing = required.difference(tools_by_name)
     if missing:
         raise RuntimeError(f"MCP server is missing required tools: {sorted(missing)}")
+    if set(tools_by_name) != required:
+        raise RuntimeError(
+            f"Expected exactly two MCP tools; found {sorted(tools_by_name)}."
+        )
 
     booking_tool = tools_by_name["get_my_booking"]
-    information_tool = tools_by_name["get_hostel_information"]
-    request_tool = tools_by_name["request_booking_action"]
-    approval_tool = tools_by_name["approve_booking_action"]
+    action_tool = tools_by_name["request_booking_action"]
 
     async def request_action_with_human_approval(
-        action: str,
-        reason: str,
+        action: str | None = None,
+        reason: str | None = None,
         requested_at: str | None = None,
+        pending_change_id: str | None = None,
+        approval_token: str | None = None,
     ) -> str:
-        """Create a pending check-in/out action and pause for guest approval."""
+        """Request an action and pause for approval; never accept model-supplied grants."""
+        if pending_change_id is not None or approval_token is not None:
+            return json.dumps(
+                {"status": "rejected", "message": "Approval credentials are application-only."}
+            )
+        if action is None or reason is None:
+            return json.dumps(
+                {"status": "invalid_request", "message": "Action and reason are required."}
+            )
+
         request_result = _as_dict(
-            await request_tool.ainvoke(
+            await action_tool.ainvoke(
                 {
                     "action": action,
                     "reason": reason,
@@ -154,7 +162,7 @@ async def create_concierge_agent(
             action=request_result["action"],
             requested_at=request_result["requested_at"],
         )
-        applied = await approval_tool.ainvoke(
+        applied = await action_tool.ainvoke(
             {
                 "pending_change_id": request_result["pending_change_id"],
                 "approval_token": token,
@@ -168,14 +176,14 @@ async def create_concierge_agent(
             "Request a check-in or checkout action. This always pauses for explicit "
             "guest approval before changing a booking. Use action check_in or check_out. "
             "For checkout, provide requested_at as ISO 8601 date-time with timezone. "
+            "Never supply pending_change_id or approval_token; those are application-only. "
             "If the action is unclear, ask the guest before calling this tool."
         ),
         coroutine=request_action_with_human_approval,
-        args_schema=request_tool.args_schema,
+        args_schema=action_tool.args_schema,
     )
 
-    # The approval-only MCP tool is never exposed to the LLM.
-    agent_tools = [booking_tool, information_tool, booking_action_tool]
+    agent_tools = [booking_tool, booking_action_tool]
     chat_model = model or ChatOpenAI(
         model=os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
         temperature=0,
