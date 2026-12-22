@@ -140,7 +140,9 @@ async def decide_approval(
             approval={"approved": request.approved},
         )
     except Exception as exc:
-        raise HTTPException(\n            status_code=502, detail="Could not resume the concierge agent."\n        ) from exc
+        raise HTTPException(
+            status_code=502, detail="Could not resume the concierge agent."
+        ) from exc
 
     reply = _extract_reply(result)
     history = session["history"] + [
