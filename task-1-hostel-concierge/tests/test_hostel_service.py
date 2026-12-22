@@ -89,3 +89,16 @@ def test_invalid_action_is_rejected(data_file: Path) -> None:
     service = HostelService("guest-1001", data_file)
     with pytest.raises(ValueError, match="Action must be check_in or check_out"):
         service.request_booking_action("cancel", None, "No longer needed")
+
+def test_checkin_pending_request_is_idempotent_when_graph_resumes(
+    data_file: Path,
+) -> None:
+    service = HostelService("guest-1004", data_file)
+
+    first = service.request_booking_action("check_in", None, "Guest has arrived")
+    resumed = service.request_booking_action("check_in", None, "Guest has arrived")
+
+    assert resumed["pending_change_id"] == first["pending_change_id"]
+    raw = json.loads(data_file.read_text(encoding="utf-8"))
+    assert len(raw["pending_changes"]) == 1
+
