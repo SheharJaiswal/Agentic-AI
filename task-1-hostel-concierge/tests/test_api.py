@@ -14,11 +14,15 @@ def test_chat_requires_bearer_auth() -> None:
 def test_conversation_is_owned_by_authenticated_guest(monkeypatch, tmp_path) -> None:
     from app.api import main as api_main
 
+    async def fake_run_conversation(**kwargs):
+        return {"messages": [{"content": "Welcome to Sunrise Hostel!"}]}
+
     monkeypatch.setenv(
         "HOSTEL_DEMO_TOKENS",
         json.dumps({"token-guest-1001": "guest-1001", "token-guest-1002": "guest-1002"}),
     )
     monkeypatch.setattr(api_main, "store", type(store)(tmp_path / "sessions.sqlite"))
+    monkeypatch.setattr(api_main, "run_conversation", fake_run_conversation)
     client = TestClient(app)
 
     created = client.post(
@@ -26,17 +30,17 @@ def test_conversation_is_owned_by_authenticated_guest(monkeypatch, tmp_path) -> 
         headers={"Authorization": "Bearer token-guest-1001"},
         json={"message": "Hello"},
     )
-    assert created.status_code == 502  # Agent is not configured in this API isolation test.
-    # The failed agent call still created a session; its identifier is intentionally
-    # not returned on failure, so create one directly to exercise ownership.
-    session = api_main.store.create("guest-1001")
+    assert created.status_code == 200
+    session_id = created.json()["session_id"]
+
     own = client.get(
-        f"/api/conversations/{session['session_id']}",
+        f"/api/conversations/{session_id}",
         headers={"Authorization": "Bearer token-guest-1001"},
     )
     other = client.get(
-        f"/api/conversations/{session['session_id']}",
+        f"/api/conversations/{session_id}",
         headers={"Authorization": "Bearer token-guest-1002"},
     )
     assert own.status_code == 200
+    assert own.json()["history"][0]["content"] == "Hello"
     assert other.status_code == 404
