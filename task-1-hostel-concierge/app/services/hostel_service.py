@@ -192,10 +192,17 @@ class HostelService:
             raise LookupError("The booking associated with this request was not found.")
 
         requested_at = pending["requested_at"]
+        token_requested_at = claims.get("requested_at")
+        legacy_date_matches = (
+            token_requested_at is None
+            and claims.get("requested_checkout_date")
+            == datetime.fromisoformat(requested_at).date().isoformat()
+            and pending["action"] == "check_out"
+        )
         if (
             claims.get("booking_id") != booking["booking_id"]
-            or claims.get("action") != pending["action"]
-            or claims.get("requested_at") != requested_at
+            or claims.get("action", "check_out") != pending["action"]
+            or (token_requested_at != requested_at and not legacy_date_matches)
         ):
             raise PermissionError("Approval does not match the exact pending action.")
 
