@@ -199,6 +199,9 @@ class HostelService:
         if not booking:
             raise LookupError("The booking associated with this request was not found.")
 
+        if booking["status"] != pending["previous_status"]:
+            raise ValueError("The booking changed after this action was requested.")
+
         requested_at = pending["requested_at"]
         token_requested_at = claims.get("requested_at")
         legacy_date_matches = (
