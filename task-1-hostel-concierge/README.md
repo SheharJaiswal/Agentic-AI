@@ -92,19 +92,20 @@ See [FastAPI API guide](docs/api.md) for request examples.
 
 ## MCP tools and approval boundary
 
-| Tool | Caller | Effect |
-|---|---|---|
-| `get_my_booking` | LLM | Read only the authenticated guest's booking |
-| `hostel_information included in get_my_booking` | LLM | Read public hostel information |
-| `request_booking_action` | LLM | Request check-in or checkout; no mutation before approval |
-| `the application-only approval branch of request_booking_action` | Trusted graph code only | Apply the exact action with a signed HMAC grant |
+The MCP server exposes exactly two tools:
+
+| Tool | Purpose |
+|---|---|
+| `get_my_booking` | Read the authenticated guest's booking and public hostel information |
+| `request_booking_action` | Request check-in or checkout; no mutation before approval |
 
 The action tool accepts `check_in` or `check_out`. Checkout requires an exact
-ISO 8601 timestamp, including time and timezone. The application-only approval branch is
-excluded from the LLM tool list. A LangGraph interrupt pauses the workflow,
-but the service independently checks the signature, guest, pending request,
-booking, action and exact timestamp. A client boolean or model statement alone
-cannot update a booking.
+ISO 8601 timestamp, including time and timezone. The same MCP action tool has
+an application-only approval branch requiring a signed HMAC grant. The
+LLM-facing wrapper rejects model-supplied approval credentials. After explicit
+guest approval, trusted graph code invokes the application-only branch. The
+service validates the signature, guest, pending request, booking, action,
+timestamp and unchanged booking state before mutation.
 
 See [MCP trust boundaries](docs/mcp-tools.md), [architecture decisions](docs/architecture.md),
 and the [half-page design note](docs/design-note.md).
