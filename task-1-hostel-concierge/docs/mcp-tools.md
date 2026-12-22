@@ -9,7 +9,7 @@ argument, so the model cannot change its identity by inventing an ID.
 | Tool | Effect |
 |---|---|
 | `get_my_booking` | Read only the authenticated guest's booking(s) |
-| `get_hostel_information` | Read public hostel information |
+| `hostel_information included in get_my_booking` | Read public hostel information |
 | `request_booking_action` | Request check-in or checkout; creates a pending action only |
 
 The booking-action tool accepts only `check_in` or `check_out`. Checkout
@@ -18,12 +18,12 @@ timezone. Ambiguous action requests must be clarified before the tool is called.
 
 ## Approval-only tool
 
-`approve_booking_action` is registered on the MCP server for the trusted
+`the application-only approval branch of request_booking_action` is registered on the MCP server for the trusted
 application approval path. It must be excluded from the tools passed to the
 LLM. After the guest explicitly approves the displayed action and timestamp,
 trusted graph code issues a short-lived HMAC grant bound to the guest, pending
 request, booking, action and exact timestamp. The application then invokes the
-approval-only tool with that grant.
+application-only approval branch with that grant.
 
 A LangGraph interrupt is a pause/resume mechanism, not an authorization check.
 The service validates the signed grant and pending request state before
