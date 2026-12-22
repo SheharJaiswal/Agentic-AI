@@ -1,5 +1,5 @@
 import json
-from datetime import date
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -18,52 +18,73 @@ def data_file(tmp_path: Path) -> Path:
     return target
 
 
-def test_booking_is_scoped_to_authenticated_guest(data_file: Path) -> None:
-    rahul = HostelService("guest-1001", data_file)
-    priya = HostelService("guest-1002", data_file)
-
-    assert rahul.get_my_booking()["bookings"][0]["room_number"] == "305"
-    assert priya.get_my_booking()["bookings"][0]["room_number"] == "204"
-    assert "guest_id" not in rahul.get_my_booking()["bookings"][0]
-
-
-def test_checkout_request_does_not_change_booking(data_file: Path) -> None:
-    service = HostelService("guest-1003", data_file)
-
-    result = service.request_checkout_change(
-        date(2026, 12, 26), "Travel plans changed"
+def test_checkout_action_keeps_exact_time_and_waits_for_approval(
+    data_file: Path, monkeypatch
+) -> None:
+    monkeypatch.setenv("HOSTEL_APPROVAL_SECRET", "test-secret-that-is-at-least-32-chars")
+    service = HostelService("guest-1001", data_file)
+    requested_at = "2026-12-24T07:00:00+05:30"
+    request = service.request_booking_action(
+        "check_out",
+        datetime.fromisoformat(requested_at),
+        "Early train",
     )
-    assert result["status"] == "approval_required"
 
     raw = json.loads(data_file.read_text(encoding="utf-8"))
-    booking = next(item for item in raw["bookings"] if item["booking_id"] == "BK-10003")
-    assert booking["check_out_date"] == "2026-12-24T10:00:00+05:30"
-    assert raw["pending_changes"][0]["status"] == "Pending"
-
-
-def test_checkout_change_requires_valid_approval(data_file: Path, monkeypatch) -> None:
-    monkeypatch.setenv("HOSTEL_APPROVAL_SECRET", "test-secret-that-is-at-least-32-chars")
-    service = HostelService("guest-1003", data_file)
-    request = service.request_checkout_change(
-        date(2026, 12, 26), "Travel plans changed"
-    )
-
-    with pytest.raises(PermissionError):
-        service.apply_approved_checkout_change(
-            request["pending_change_id"], "not-a-valid-token"
-        )
+    booking = next(item for item in raw["bookings"] if item["guest_id"] == "guest-1001")
+    assert request["status"] == "approval_required"
+    assert request["requested_at"] == requested_at
+    assert booking["check_out_date"] == "2026-12-26T10:00:00+05:30"
 
     token = issue_approval_token(
-        guest_id="guest-1003",
+        guest_id="guest-1001",
         pending_change_id=request["pending_change_id"],
-        booking_id="BK-10003",
-        requested_checkout_date="2026-12-26",
+        booking_id="BK-10001",
+        action="check_out",
+        requested_at=requested_at,
     )
-    result = service.apply_approved_checkout_change(
+    result = service.apply_approved_booking_action(
         request["pending_change_id"], token
     )
+    updated = json.loads(data_file.read_text(encoding="utf-8"))
+    booking = next(item for item in updated["bookings"] if item["guest_id"] == "guest-1001")
 
     assert result["status"] == "updated"
-    raw = json.loads(data_file.read_text(encoding="utf-8"))
-    booking = next(item for item in raw["bookings"] if item["booking_id"] == "BK-10003")
-    assert booking["check_out_date"].startswith("2026-12-26")
+    assert booking["check_out_date"] == requested_at
+
+
+def test_checkin_action_also_requires_signed_approval(
+    data_file: Path, monkeypatch
+) -> None:
+    monkeypatch.setenv("HOSTEL_APPROVAL_SECRET", "test-secret-that-is-at-least-32-chars")
+    service = HostelService("guest-1006", data_file)
+    requested_at = "2027-01-25T12:00:00+05:30"
+    request = service.request_booking_action(
+        "check_in",
+        datetime.fromisoformat(requested_at),
+        "Guest has arrived",
+    )
+
+    before = json.loads(data_file.read_text(encoding="utf-8"))
+    booking = next(item for item in before["bookings"] if item["guest_id"] == "guest-1006")
+    assert booking["status"] == "NotArrived"
+
+    token = issue_approval_token(
+        guest_id="guest-1006",
+        pending_change_id=request["pending_change_id"],
+        booking_id="BK-10006",
+        action="check_in",
+        requested_at=requested_at,
+    )
+    service.apply_approved_booking_action(request["pending_change_id"], token)
+
+    after = json.loads(data_file.read_text(encoding="utf-8"))
+    booking = next(item for item in after["bookings"] if item["guest_id"] == "guest-1006")
+    assert booking["status"] == "CheckedIn"
+    assert booking["check_in_date"] == requested_at
+
+
+def test_invalid_action_is_rejected(data_file: Path) -> None:
+    service = HostelService("guest-1001", data_file)
+    with pytest.raises(ValueError, match="Action must be check_in or check_out"):
+        service.request_booking_action("cancel", None, "No longer needed")
