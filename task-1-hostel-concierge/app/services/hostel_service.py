@@ -64,7 +64,11 @@ class HostelService:
             {key: value for key, value in booking.items() if key != "guest_id"}
             for booking in bookings
         ]
-        return {"found": True, "bookings": safe_bookings}
+        return {
+            "found": True,
+            "bookings": safe_bookings,
+            "hostel_information": data["hostel_info"],
+        }
 
     def get_hostel_information(self) -> dict:
         return self._read_raw()["hostel_info"]
