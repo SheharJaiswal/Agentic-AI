@@ -36,7 +36,7 @@ POST /api/approvals/{session_id}
   -> API verifies session belongs to guest-1001
   -> LangGraph resumes the same checkpoint/thread
   -> trusted graph code issues HMAC grant for guest + booking + action + timestamp
-  -> MCP the application-only approval branch of request_booking_action (not in LLM tool list)
+  -> MCP request_booking_action with pending_change_id + signed token (application-only branch)
   -> service validates grant and pending request
   -> booking.check_out_date updated to 2026-12-24T07:00:00+05:30
   -> pending request marked Approved -> final response persisted
