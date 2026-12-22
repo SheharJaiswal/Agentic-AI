@@ -11,7 +11,10 @@ after the guest explicitly approves.
 import os
 from datetime import date
 
+from dotenv import load_dotenv
 from mcp.server.fastmcp import FastMCP
+
+load_dotenv()
 
 from app.services.hostel_service import HostelService
 
