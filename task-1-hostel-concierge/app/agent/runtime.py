@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 from typing import Any
 
+from dotenv import load_dotenv
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
 from app.agent.graph import create_concierge_agent
@@ -23,6 +24,7 @@ async def run_conversation(
     Pass approval={"approved": True} or { "approved": False } only when resuming
     a pending LangGraph interrupt after collecting the guest's explicit choice.
     """
+    load_dotenv()
     if not guest_id.strip() or not session_id.strip():
         raise ValueError("Authenticated guest_id and session_id are required.")
 
