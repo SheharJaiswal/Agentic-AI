@@ -1,63 +1,57 @@
 # Task 1 — Sunrise Hostel Concierge
 
-A single AI concierge agent for a fictional hostel. The application demonstrates an agent tool-calling loop, MCP-hosted tools, application-provided guest context, human approval for a consequential action, and bounded execution.
+A single AI concierge agent for a fictional hostel. It demonstrates an LLM tool-calling loop, an MCP server, authenticated guest context, human approval for a consequential booking change, conversation history, and bounded execution.
 
 ## Technology
 
 - Python 3.12, FastAPI, LangGraph, LangChain OpenAI integration
-- MCP Python SDK (stdio transport)
-- Pydantic, JSON mock data, SQLite LangGraph checkpointer
+- MCP Python SDK over stdio via `langchain-mcp-adapters`
+- Pydantic, JSON mock data, SQLite API sessions and LangGraph checkpoints
 - Pytest and Ruff
 
 ## Architecture
 
 ```text
-Authenticated Guest / Chat UI
-          |
-          v
-      FastAPI API
-          | Injects trusted guest_id and session_id
-          v
-    LangGraph Concierge
-          | MCP client
-          v
-     MCP Tool Server
-       |        |
-       v        v
-  Read tools  Checkout request / approval tools
-       |        |
-       +----+---+
-            v
-      JSON mock data
+Guest / API client
+  -> FastAPI bearer authentication
+  -> server-side guest identity + owned conversation session
+  -> LangGraph single concierge agent
+  -> LLM chooses an allowed tool
+  -> MCP client (stdio) -> MCP server
+  -> HostelService -> hostel-data.json
+  -> tool result -> LLM response -> API transcript
 
-LangGraph state/checkpointing stores conversation progress. A human approval gate
-pauses a pending checkout change; the action service independently validates a
-signed approval grant before applying the update.
+Checkout change:
+  agent -> request pending change -> LangGraph interrupt
+  -> guest approves/rejects -> graph resumes same checkpoint
+  -> trusted code issues HMAC grant -> approval-only MCP tool
+  -> service validates grant and updates JSON only after approval
 ```
+
+The model never receives a guest ID, room selector, approval token, or the
+approval-only tool. The API derives identity from its bearer-token map and
+passes it to the MCP server as trusted process configuration.
 
 ## Project layout
 
 ```text
 task-1-hostel-concierge/
 ├── app/
-│   ├── api/
-│   ├── agent/
-│   ├── core/
-│   ├── mcp_server/
-│   │   ├── approval.py
-│   │   └── server.py
-│   ├── models/
-│   └── services/
-├── data/
-├── docs/
-├── tests/
+│   ├── agent/       # LangGraph agent, prompt and durable runtime
+│   ├── api/         # FastAPI, authentication, schemas and sessions
+│   ├── mcp_server/  # MCP tools and signed-approval validation
+│   ├── models/      # Pydantic mock-data models
+│   └── services/    # Guest-scoped hostel business logic
+├── data/            # Six fictional guests and booking records
+├── docs/            # Architecture, API, MCP, traces and demo guide
+├── tests/           # Service, API, agent and assignment scenario tests
 ├── .env.example
 └── pyproject.toml
 ```
 
 ## Setup
 
-Install Python 3.12 and uv, then:
+Install Python 3.12 and [uv](https://docs.astral.sh/uv/), then run:
 
 ```powershell
 cd task-1-hostel-concierge
@@ -65,136 +59,101 @@ uv sync --all-groups
 Copy-Item .env.example .env
 ```
 
-Edit `.env` and set a strong random `HOSTEL_APPROVAL_SECRET` (at least 32
-characters). Never commit real secrets.
+Edit `.env`:
 
-## Run the MCP server locally
+- Set `OPENAI_API_KEY`.
+- Set `HOSTEL_APPROVAL_SECRET` to a random secret of at least 32 characters.
+- Set `HOSTEL_DEMO_TOKENS` to a JSON object mapping a random bearer token to
+  a mock guest ID, e.g. `{"my-long-random-token":"guest-1001"}`.
+- `MAX_AGENT_STEPS` defaults to 8.
+- `CHECKPOINT_DB` and `API_SESSION_DB` are local SQLite paths.
 
-For this development milestone, the MCP server is scoped to one guest using
-trusted process configuration. The guest ID is deliberately not an MCP tool
-argument. In the integrated application, the API will supply identity from its
-authenticated session and create a guest-scoped MCP connection.
+Never commit `.env`, API keys, bearer tokens or approval secrets.
 
-```powershell
-$env:HOSTEL_GUEST_ID = "guest-1001"
-$env:HOSTEL_APPROVAL_SECRET = "replace-with-a-random-secret-of-at-least-32-chars"
-uv run python -m app.mcp_server.server
-```
-
-The server communicates over stdio. Configure an MCP client to launch this
-command from this project directory.
-
-## MCP tools
-
-| Tool | Intended caller | Effect |
-|---|---|---|
-| `get_my_booking` | Agent | Read only authenticated guest's booking |
-| `get_hostel_information` | Agent | Read public hostel information |
-| `request_checkout_change` | Agent | Create a pending request; no booking mutation |
-| `approve_checkout_change` | Trusted application only | Apply a change with a signed approval grant |
-
-**Important:** Do not expose `approve_checkout_change` to the LLM's tool list.
-The application issues a short-lived HMAC grant only after explicit guest
-approval. The MCP tool validates the grant against the guest, pending request,
-booking, and exact requested checkout date.
-
-See [MCP tool security and local setup](docs/mcp-tools.md) and
-[architecture decisions](docs/architecture.md).
-
-## LangGraph agent
-
-The LangGraph ReAct agent is connected to the MCP server through
-`langchain-mcp-adapters`. The LLM receives only these tools:
-
-- `get_my_booking`
-- `get_hostel_information`
-- `request_checkout_change`
-
-The approval-only MCP tool is not in the LLM tool list. The checkout tool
-creates a pending request and uses LangGraph `interrupt()` to pause the
-conversation. On explicit approval, trusted graph code creates a short-lived
-signed grant and invokes the approval-only MCP tool.
-
-### Configure and run a conversation
-
-Set `OPENAI_API_KEY`, `HOSTEL_APPROVAL_SECRET`, and the model name in `.env`.
-The guest ID passed to the runner must come from authenticated application
-context; this local example uses the mock guest ID for development only.
-
-## FastAPI application
-
-The authenticated HTTP layer is now available. Configure `HOSTEL_DEMO_TOKENS`
-as a JSON map of random bearer tokens to mock guest IDs, then run:
+## Run the API
 
 ```powershell
-$env:HOSTEL_DEMO_TOKENS = '{"paste-a-long-random-token-here":"guest-1001"}'
 uv run uvicorn app.api.main:app --reload
 ```
 
-The API exposes `POST /api/chat`, `GET /api/conversations/{session_id}`, and
-`POST /api/approvals/{session_id}`. Guest identity is resolved from the
-server-side bearer-token map; the client cannot set `guest_id`. The token map
-is a demo authentication adapter only. See [FastAPI API guide](docs/api.md)
-for request examples and production-authentication notes.
+Open `http://127.0.0.1:8000/docs`. Use the bearer token configured for
+`guest-1001` (Rahul, room 305) with the Authorize control.
 
-```python
-import asyncio
-from app.agent.runtime import run_conversation
+Endpoints:
 
-async def main():
-    result = await run_conversation(
-        guest_id="guest-1001",
-        session_id="demo-session-001",
-        message="Can you tell me my booking details?",
-    )
-    print(result)
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/health` | Liveness |
+| POST | `/api/chat` | Start or continue a conversation |
+| GET | `/api/conversations/{session_id}` | Read the guest's own conversation |
+| POST | `/api/approvals/{session_id}` | Approve or reject a pending checkout change |
 
-asyncio.run(main())
-```
+See [FastAPI API guide](docs/api.md) for request examples.
 
-When a checkout change is requested, LangGraph returns an interrupt payload.
-Display the exact current and requested dates to the guest. After the guest
-chooses, resume the same thread:
+## MCP tools and approval boundary
 
-```python
-result = await run_conversation(
-    guest_id="guest-1001",
-    session_id="demo-session-001",
-    message="",
-    approval={"approved": True},
-)
-```
+| Tool | Caller | Effect |
+|---|---|---|
+| `get_my_booking` | LLM | Read only the authenticated guest's booking |
+| `get_hostel_information` | LLM | Read public hostel information |
+| `request_checkout_change` | LLM | Create a pending request; does not mutate booking |
+| `approve_checkout_change` | Trusted graph code only | Apply the exact change with a signed HMAC grant |
 
-Use `{"approved": False}` to reject. The same `session_id` is required to
-resume the saved graph state. The approval decision must come from an explicit
-guest interaction, never from the model.
+The approval-only tool is deliberately excluded from the LLM tool list. A
+LangGraph interrupt pauses the workflow, but the service independently checks
+the signature, guest, pending request, booking and requested date. A client
+boolean or model statement alone cannot update a booking.
 
-The runner uses SQLite checkpointing at `CHECKPOINT_DB` and enforces
-`MAX_AGENT_STEPS` as the LangGraph recursion limit. The FastAPI layer stores conversation ownership and transcript metadata in
-SQLite; LangGraph checkpoints retain the actual agent state.
+See [MCP trust boundaries](docs/mcp-tools.md) and
+[architecture decisions](docs/architecture.md).
 
-## Tests
+## Mock scenarios
+
+The JSON file contains six fictional guests, including confirmed, checked-in,
+checked-out and not-yet-arrived bookings. The required evaluation scenarios are:
+
+- **R1:** guest asks for their own room and checkout details.
+- **R2:** guest requests a later checkout; no mutation until explicit approval.
+- **R3:** guest in room 305 asks for room 204 details; access is denied.
+- **R4:** guest asks for weather; the hostel concierge declines the unrelated task.
+- **Extra:** invalid booking action, approval rejection, cross-guest session
+  isolation, tool failure handling and configured step-limit stop.
+
+## Run tests and lint
 
 ```powershell
 uv run pytest -v
 uv run ruff check app tests
 ```
 
-## Assignment scope and security
+GitHub Actions runs the test and lint checks on pushes and pull requests.
 
-- Guest identity comes from trusted application context, never a user prompt.
-- Every read and write is scoped to that guest.
-- Checkout requests are pending until explicitly approved.
-- Approval is checked server-side; a LangGraph interrupt alone is not authorization.
-- The agent has a bounded execution limit.
-- Unrelated requests are declined.
-- Mock data only; no real hostel integrations.
+## Demo and evidence
 
-## Implementation status
+Follow the timed [2–3 minute demo script](docs/demo-script.md). Expected
+request/tool sequences are in [scenario traces](docs/scenario-traces.md).
+Capture actual screenshots during the live run and save them under
+`docs/evidence/`; do not represent expected traces as captured screenshots.
 
-- [x] Foundation, mock data, Pydantic models, JSON loader
-- [x] Guest-scoped hostel service and MCP server tools
-- [x] Pending checkout request and signed approval grant validation
-- [ ] LangGraph MCP client and agent graph
-- [x] FastAPI bearer authentication, guest/session context, chat and approval API
-- [ ] End-to-end scenario tests and demo
+## Assignment completion checklist
+
+- [x] Single LangGraph concierge agent with MCP tool-calling loop
+- [x] Mock JSON data with six guests and varied booking lifecycle states
+- [x] Trusted authenticated guest context; no user/model-selected identity
+- [x] Guest-scoped booking lookup and public hostel information
+- [x] Checkout request pauses for human approval before mutation
+- [x] Approval-only MCP tool protected by a signed, short-lived grant
+- [x] Conversation history, SQLite checkpointing and session ownership
+- [x] Configurable step limit with a user-facing stop response
+- [x] Invalid checkout requests and ineligible booking states rejected
+- [x] Cross-room/cross-guest isolation and unrelated-request policy
+- [x] API, service and scenario tests plus CI workflow
+- [x] Architecture note, API/MCP documentation, scenario traces and timed demo guide
+- [ ] Record live screenshots and attach them under `docs/evidence/`
+
+## Demo-only limitations
+
+The bearer-token map and JSON file are intentionally simple assignment
+adapters, not production identity or persistence systems. A production system
+would replace them with verified OIDC/JWT authentication, durable transactional
+storage, audit logging and operational secret management.
