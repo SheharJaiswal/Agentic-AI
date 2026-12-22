@@ -27,7 +27,7 @@ actions. A check-in or checkout request creates a pending record and interrupts
 the graph. The API displays the exact action and timestamp and waits for the
 guest's decision. Only after explicit approval does trusted graph code issue a
 short-lived HMAC grant bound to the guest, booking, action and requested time.
-The approval-only MCP tool is not exposed to the model, and the service validates
+The application-only approval branch of the same MCP action tool is not exposed to the model, and the service validates
 the grant and current booking state before mutation. Rejection leaves the booking
 unchanged.
 
