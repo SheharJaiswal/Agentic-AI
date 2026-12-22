@@ -1,29 +1,34 @@
 # MCP tools and trust boundaries
 
 The MCP server is started for one authenticated guest. The trusted host sets
-`HOSTEL_GUEST_ID` before starting the server. The guest ID is not a tool argument,
-so the model cannot change its identity by inventing an ID.
+`HOSTEL_GUEST_ID` before starting the server. The guest ID is not a tool
+argument, so the model cannot change its identity by inventing an ID.
 
 ## Agent-available tools
 
 | Tool | Effect |
 |---|---|
-| `get_my_booking` | Read only the current guest's booking(s) |
+| `get_my_booking` | Read only the authenticated guest's booking(s) |
 | `get_hostel_information` | Read public hostel information |
-| `request_checkout_change` | Create a pending request; does not update a booking |
+| `request_booking_action` | Request check-in or checkout; creates a pending action only |
+
+The booking-action tool accepts only `check_in` or `check_out`. Checkout
+requests include an ISO 8601 timestamp with the exact requested time and
+timezone. Ambiguous action requests must be clarified before the tool is called.
 
 ## Approval-only tool
 
-`approve_checkout_change` is registered on the MCP server for the trusted
-application approval path. It must be excluded from the tools passed to the LLM.
-After the guest explicitly approves a displayed pending change, trusted API code
-issues a short-lived HMAC-signed grant bound to the guest, pending request,
-booking, and requested checkout date. The application then invokes the approval
-tool with that grant.
+`approve_booking_action` is registered on the MCP server for the trusted
+application approval path. It must be excluded from the tools passed to the
+LLM. After the guest explicitly approves the displayed action and timestamp,
+trusted graph code issues a short-lived HMAC grant bound to the guest, pending
+request, booking, action and exact timestamp. The application then invokes the
+approval-only tool with that grant.
 
 A LangGraph interrupt is a pause/resume mechanism, not an authorization check.
-The service validates the signed grant and request state before changing data.
-Token issuance must remain in trusted application code and must never be
+The service validates the signed grant and pending request state before
+changing booking data. Rejection does not issue a grant or call the approval
+tool. Token issuance must remain in trusted application code and must never be
 implemented as an agent-callable tool.
 
 ## Local development
@@ -42,5 +47,5 @@ $env:HOSTEL_APPROVAL_SECRET = "replace-this-with-a-random-secret-of-32-chars"
 uv run python -m app.mcp_server.server
 ```
 
-The server uses stdio transport. The next milestone connects LangGraph as an
-MCP client and exposes only the three agent-available tools to the model.
+The server uses stdio transport. The LangGraph agent starts it as an MCP client
+and exposes only the guest read tools and the approval-request tool to the LLM.
