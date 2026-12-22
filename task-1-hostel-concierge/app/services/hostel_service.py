@@ -107,6 +107,9 @@ class HostelService:
         if requested_at.tzinfo is None and current_check_in.tzinfo is not None:
             requested_at = requested_at.replace(tzinfo=current_check_in.tzinfo)
         if action == "check_in":
+            now = datetime.now(requested_at.tzinfo)
+            if requested_at > now:
+                raise ValueError("Check-in can only be completed at the current time.")
             if requested_at < current_check_in or requested_at >= current_check_out:
                 raise ValueError("The requested check-in time is outside the booking window.")
         else:
@@ -127,6 +130,11 @@ class HostelService:
             None,
         )
         if existing:
+            if (
+                existing["action"] != action
+                or existing["requested_at"] != requested_at.isoformat()
+            ):
+                raise ValueError("Another booking action is already awaiting approval.")
             return self._pending_result(existing)
 
         pending_change = {
@@ -234,7 +242,9 @@ class HostelService:
         }
 
     # Backward-compatible service methods retained for earlier checkout tests.
-    def request_checkout_change(self, requested_checkout_date: date, reason: str) -> dict:
+    def request_checkout_change(
+        self, requested_checkout_date: date | datetime, reason: str
+    ) -> dict:
         data = self._read_raw()
         eligible = [
             item for item in data["bookings"]
@@ -245,9 +255,9 @@ class HostelService:
         eligible.sort(key=lambda item: item["check_out_date"])
         old_checkout = datetime.fromisoformat(eligible[0]["check_out_date"])
         requested_at = (
-            datetime.combine(requested_checkout_date, old_checkout.timetz())
-            if isinstance(requested_checkout_date, date)
-            else requested_checkout_date
+            requested_checkout_date
+            if isinstance(requested_checkout_date, datetime)
+            else datetime.combine(requested_checkout_date, old_checkout.timetz())
         )
         result = self.request_booking_action("check_out", requested_at, reason)
         return {
