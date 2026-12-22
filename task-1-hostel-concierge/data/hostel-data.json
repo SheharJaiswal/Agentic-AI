@@ -1,19 +1,103 @@
 {
   "guests": [
-    {"guest_id": "guest-1001", "name": "Rahul Sharma", "email": "rahul@example.com", "phone": "+919876543210"},
-    {"guest_id": "guest-1002", "name": "Priya Verma", "email": "priya@example.com", "phone": "+919876543211"},
-    {"guest_id": "guest-1003", "name": "Amit Kumar", "email": "amit@example.com", "phone": "+919876543212"},
-    {"guest_id": "guest-1004", "name": "Neha Singh", "email": "neha@example.com", "phone": "+919876543213"},
-    {"guest_id": "guest-1005", "name": "Rohan Mehta", "email": "rohan@example.com", "phone": "+919876543214"},
-    {"guest_id": "guest-1006", "name": "Ananya Das", "email": "ananya@example.com", "phone": "+919876543215"}
+    {
+      "guest_id": "guest-1001",
+      "name": "Rahul Sharma",
+      "email": "rahul@example.com",
+      "phone": "+919876543210"
+    },
+    {
+      "guest_id": "guest-1002",
+      "name": "Priya Verma",
+      "email": "priya@example.com",
+      "phone": "+919876543211"
+    },
+    {
+      "guest_id": "guest-1003",
+      "name": "Amit Kumar",
+      "email": "amit@example.com",
+      "phone": "+919876543212"
+    },
+    {
+      "guest_id": "guest-1004",
+      "name": "Neha Singh",
+      "email": "neha@example.com",
+      "phone": "+919876543213"
+    },
+    {
+      "guest_id": "guest-1005",
+      "name": "Rohan Mehta",
+      "email": "rohan@example.com",
+      "phone": "+919876543214"
+    },
+    {
+      "guest_id": "guest-1006",
+      "name": "Ananya Das",
+      "email": "ananya@example.com",
+      "phone": "+919876543215"
+    }
   ],
   "bookings": [
-    {"booking_id": "BK-10001", "guest_id": "guest-1001", "room_number": "305", "room_type": "Deluxe", "status": "Confirmed", "check_in_date": "2027-01-15T12:00:00+05:30", "check_out_date": "2027-01-18T10:00:00+05:30", "number_of_guests": 1},
-    {"booking_id": "BK-10002", "guest_id": "guest-1002", "room_number": "204", "room_type": "Standard", "status": "Confirmed", "check_in_date": "2027-01-16T12:00:00+05:30", "check_out_date": "2027-01-19T10:00:00+05:30", "number_of_guests": 2},
-    {"booking_id": "BK-10003", "guest_id": "guest-1003", "room_number": "401", "room_type": "Suite", "status": "CheckedIn", "check_in_date": "2026-12-20T12:00:00+05:30", "check_out_date": "2026-12-24T10:00:00+05:30", "number_of_guests": 2},
-    {"booking_id": "BK-10004", "guest_id": "guest-1004", "room_number": "102", "room_type": "Standard", "status": "Confirmed", "check_in_date": "2027-01-20T12:00:00+05:30", "check_out_date": "2027-01-22T10:00:00+05:30", "number_of_guests": 1},
-    {"booking_id": "BK-10005", "guest_id": "guest-1005", "room_number": "208", "room_type": "Standard", "status": "CheckedOut", "check_in_date": "2026-12-10T12:00:00+05:30", "check_out_date": "2026-12-12T10:00:00+05:30", "number_of_guests": 1},
-    {"booking_id": "BK-10006", "guest_id": "guest-1006", "room_number": "501", "room_type": "Suite", "status": "NotArrived", "check_in_date": "2027-01-25T12:00:00+05:30", "check_out_date": "2027-01-28T10:00:00+05:30", "number_of_guests": 2}
+    {
+      "booking_id": "BK-10001",
+      "guest_id": "guest-1001",
+      "room_number": "305",
+      "room_type": "Deluxe",
+      "status": "CheckedIn",
+      "check_in_date": "2026-12-20T12:00:00+05:30",
+      "check_out_date": "2026-12-26T10:00:00+05:30",
+      "number_of_guests": 1
+    },
+    {
+      "booking_id": "BK-10002",
+      "guest_id": "guest-1002",
+      "room_number": "204",
+      "room_type": "Standard",
+      "status": "Confirmed",
+      "check_in_date": "2027-01-16T12:00:00+05:30",
+      "check_out_date": "2027-01-19T10:00:00+05:30",
+      "number_of_guests": 2
+    },
+    {
+      "booking_id": "BK-10003",
+      "guest_id": "guest-1003",
+      "room_number": "401",
+      "room_type": "Suite",
+      "status": "CheckedIn",
+      "check_in_date": "2026-12-20T12:00:00+05:30",
+      "check_out_date": "2026-12-24T10:00:00+05:30",
+      "number_of_guests": 2
+    },
+    {
+      "booking_id": "BK-10004",
+      "guest_id": "guest-1004",
+      "room_number": "102",
+      "room_type": "Standard",
+      "status": "Confirmed",
+      "check_in_date": "2027-01-20T12:00:00+05:30",
+      "check_out_date": "2027-01-22T10:00:00+05:30",
+      "number_of_guests": 1
+    },
+    {
+      "booking_id": "BK-10005",
+      "guest_id": "guest-1005",
+      "room_number": "208",
+      "room_type": "Standard",
+      "status": "CheckedOut",
+      "check_in_date": "2026-12-10T12:00:00+05:30",
+      "check_out_date": "2026-12-12T10:00:00+05:30",
+      "number_of_guests": 1
+    },
+    {
+      "booking_id": "BK-10006",
+      "guest_id": "guest-1006",
+      "room_number": "501",
+      "room_type": "Suite",
+      "status": "NotArrived",
+      "check_in_date": "2027-01-25T12:00:00+05:30",
+      "check_out_date": "2027-01-28T10:00:00+05:30",
+      "number_of_guests": 2
+    }
   ],
   "hostel_info": {
     "name": "Sunrise Hostel",
