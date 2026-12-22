@@ -86,7 +86,7 @@ Endpoints:
 | GET | `/health` | Liveness |
 | POST | `/api/chat` | Start or continue a conversation |
 | GET | `/api/conversations/{session_id}` | Read the guest's own conversation |
-| POST | `/api/approvals/{session_id}` | Approve or reject a pending checkout change |
+| POST | `/api/approvals/{session_id}` | Approve or reject a pending check-in/checkout action |
 
 See [FastAPI API guide](docs/api.md) for request examples.
 
@@ -113,7 +113,7 @@ The JSON file contains six fictional guests, including confirmed, checked-in,
 checked-out and not-yet-arrived bookings. The required evaluation scenarios are:
 
 - **R1:** guest asks for their own room and checkout details.
-- **R2:** guest requests a later checkout; no mutation until explicit approval.
+- **R2:** guest requests checkout at 7:00 AM; exact timestamp is not applied until explicit approval.
 - **R3:** guest in room 305 asks for room 204 details; access is denied.
 - **R4:** guest asks for weather; the hostel concierge declines the unrelated task.
 - **Extra:** invalid booking action, approval rejection, cross-guest session
@@ -141,11 +141,11 @@ Capture actual screenshots during the live run and save them under
 - [x] Mock JSON data with six guests and varied booking lifecycle states
 - [x] Trusted authenticated guest context; no user/model-selected identity
 - [x] Guest-scoped booking lookup and public hostel information
-- [x] Checkout request pauses for human approval before mutation
+- [x] Check-in and checkout actions pause for human approval before mutation
 - [x] Approval-only MCP tool protected by a signed, short-lived grant
 - [x] Conversation history, SQLite checkpointing and session ownership
 - [x] Configurable step limit with a user-facing stop response
-- [x] Invalid checkout requests and ineligible booking states rejected
+- [x] Invalid booking actions, timestamps and ineligible booking states rejected
 - [x] Cross-room/cross-guest isolation and unrelated-request policy
 - [x] API, service and scenario tests plus CI workflow
 - [x] Architecture note, API/MCP documentation, scenario traces and timed demo guide
