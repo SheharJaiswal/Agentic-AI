@@ -110,7 +110,7 @@ async def chat(
         guest_id,
         history=history,
         pending_approval=approval,
-        status="approval_required" if approval else "active",
+        status="approval_required" if approval else "completed",
     )
     return ChatResponse(
         session_id=session["session_id"],
@@ -156,7 +156,7 @@ async def decide_approval(
         guest_id,
         history=history,
         pending_approval=next_approval,
-        status="approval_required" if next_approval else "active",
+        status="approval_required" if next_approval else "completed",
     )
     return ChatResponse(
         session_id=session_id,
