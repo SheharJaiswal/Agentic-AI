@@ -26,12 +26,12 @@ Guest / API client
 Check-in / checkout action:
   agent -> create pending action -> LangGraph interrupt
   -> guest approves/rejects -> graph resumes same checkpoint
-  -> trusted code issues HMAC grant -> approval-only MCP tool
+  -> trusted code issues HMAC grant -> application-only approval branch of the same MCP action tool
   -> service validates guest + booking + action + exact timestamp
 ```
 
 The model never receives a guest ID, room selector, approval token, or the
-approval-only tool. The API derives identity from its bearer-token map and
+application-only approval branch. The API derives identity from its bearer-token map and
 passes it to the MCP server as trusted process configuration.
 
 ## Project layout
@@ -95,12 +95,12 @@ See [FastAPI API guide](docs/api.md) for request examples.
 | Tool | Caller | Effect |
 |---|---|---|
 | `get_my_booking` | LLM | Read only the authenticated guest's booking |
-| `get_hostel_information` | LLM | Read public hostel information |
+| `hostel_information included in get_my_booking` | LLM | Read public hostel information |
 | `request_booking_action` | LLM | Request check-in or checkout; no mutation before approval |
-| `approve_booking_action` | Trusted graph code only | Apply the exact action with a signed HMAC grant |
+| `the application-only approval branch of request_booking_action` | Trusted graph code only | Apply the exact action with a signed HMAC grant |
 
 The action tool accepts `check_in` or `check_out`. Checkout requires an exact
-ISO 8601 timestamp, including time and timezone. The approval-only tool is
+ISO 8601 timestamp, including time and timezone. The application-only approval branch is
 excluded from the LLM tool list. A LangGraph interrupt pauses the workflow,
 but the service independently checks the signature, guest, pending request,
 booking, action and exact timestamp. A client boolean or model statement alone
