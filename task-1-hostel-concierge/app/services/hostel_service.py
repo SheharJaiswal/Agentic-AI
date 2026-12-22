@@ -58,7 +58,12 @@ class HostelService:
         if not bookings:
             return {"found": False, "message": "No booking was found for your account."}
         bookings.sort(key=lambda item: item["check_in_date"], reverse=True)
-        return {"found": True, "bookings": bookings}
+        # Do not disclose the internal guest identifier to the model.
+        safe_bookings = [
+            {key: value for key, value in booking.items() if key != "guest_id"}
+            for booking in bookings
+        ]
+        return {"found": True, "bookings": safe_bookings}
 
     def get_hostel_information(self) -> dict:
         return self._read_raw()["hostel_info"]
