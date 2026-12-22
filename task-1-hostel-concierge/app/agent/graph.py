@@ -10,7 +10,7 @@ from langchain_core.tools import StructuredTool
 from langchain_mcp_adapters.client import MultiServerMCPClient
 from langchain_openai import ChatOpenAI
 from langgraph.checkpoint.memory import MemorySaver
-from langgraph.prebuilt import create_react_agent
+from langchain.agents import create_agent
 from langgraph.types import interrupt
 
 from app.agent.prompts import SYSTEM_PROMPT
@@ -177,10 +177,10 @@ async def create_concierge_agent(
         model=os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
         temperature=0,
     )
-    return create_react_agent(
+    return create_agent(
         model=chat_model,
         tools=agent_tools,
-        prompt=SYSTEM_PROMPT,
+        system_prompt=SYSTEM_PROMPT,
         checkpointer=checkpointer or MemorySaver(),
         name="sunrise_hostel_concierge",
     )
