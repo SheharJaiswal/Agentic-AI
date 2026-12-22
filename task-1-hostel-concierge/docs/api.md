@@ -31,7 +31,7 @@ All endpoints except `GET /health` require
 | GET | `/health` | Liveness check |
 | POST | `/api/chat` | Start or continue a conversation |
 | GET | `/api/conversations/{session_id}` | Read the authenticated guest's conversation |
-| POST | `/api/approvals/{session_id}` | Approve or reject the exact pending checkout request |
+| POST | `/api/approvals/{session_id}` | Approve or reject the exact pending booking action request |
 
 ### Start a conversation
 
@@ -52,9 +52,9 @@ chat requests:
 
 ### Human approval
 
-When a checkout change needs approval, the chat response has
+When a check-in/checkout action needs approval, the chat response has
 `status: "approval_required"` and an `approval` object containing the
-current date, requested date, and reason. Render those exact details and ask
+current booking value, requested timestamp, and reason. Render those exact details and ask
 the guest to choose. Submit the explicit choice:
 
 ```http
