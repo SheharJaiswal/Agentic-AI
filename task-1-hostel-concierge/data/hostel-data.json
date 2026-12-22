@@ -74,8 +74,8 @@
       "room_number": "102",
       "room_type": "Standard",
       "status": "Confirmed",
-      "check_in_date": "2027-01-20T12:00:00+05:30",
-      "check_out_date": "2027-01-22T10:00:00+05:30",
+      "check_in_date": "2026-12-20T12:00:00+05:30",
+      "check_out_date": "2026-12-24T10:00:00+05:30",
       "number_of_guests": 1
     },
     {
