@@ -4,8 +4,8 @@ from app.services.hostel_service import load_hostel_data
 def test_load_hostel_data() -> None:
     data = load_hostel_data()
 
-    assert len(data.guests) == 4
-    assert len(data.bookings) == 4
+    assert len(data.guests) == 6
+    assert len(data.bookings) == 6
     assert data.hostel_info.name == "Sunrise Hostel"
 
 
