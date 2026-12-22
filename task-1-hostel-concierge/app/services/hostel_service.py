@@ -2,7 +2,7 @@ import json
 import os
 import tempfile
 import threading
-from datetime import date, datetime, UTC
+from datetime import UTC, date, datetime
 from pathlib import Path
 from uuid import uuid4
 
@@ -43,7 +43,7 @@ class HostelService:
             try:
                 with os.fdopen(fd, "w", encoding="utf-8") as file:
                     json.dump(data, file, indent=2)
-                    file.write("\n")
+                    file.write("\\n")
                 os.replace(temp_name, self.data_file)
             finally:
                 if os.path.exists(temp_name):
@@ -58,7 +58,6 @@ class HostelService:
         if not bookings:
             return {"found": False, "message": "No booking was found for your account."}
         bookings.sort(key=lambda item: item["check_in_date"], reverse=True)
-        # Do not disclose the internal guest identifier to the model.
         safe_bookings = [
             {key: value for key, value in booking.items() if key != "guest_id"}
             for booking in bookings
@@ -167,8 +166,6 @@ class HostelService:
         if not booking:
             raise LookupError("The booking associated with this request was not found.")
 
-        # The signed token is issued only by the trusted approval endpoint after
-        # an explicit guest approval. Claims are checked against this exact request.
         if claims["booking_id"] != booking["booking_id"]:
             raise PermissionError("Approval does not match this booking.")
         if claims["requested_checkout_date"] != pending["requested_checkout_date"]:
