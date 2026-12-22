@@ -103,6 +103,7 @@ class HostelService:
         current_check_in = datetime.fromisoformat(booking["check_in_date"])
         current_check_out = datetime.fromisoformat(booking["check_out_date"])
 
+        generated_checkin_time = requested_at is None
         if requested_at is None:
             if action == "check_out":
                 raise ValueError("A checkout date and time are required.")
@@ -136,7 +137,10 @@ class HostelService:
         if existing:
             if (
                 existing["action"] != action
-                or existing["requested_at"] != requested_at.isoformat()
+                or (
+                    not generated_checkin_time
+                    and existing["requested_at"] != requested_at.isoformat()
+                )
             ):
                 raise ValueError("Another booking action is already awaiting approval.")
             return self._pending_result(existing)
