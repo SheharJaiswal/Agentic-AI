@@ -4,12 +4,18 @@ from pathlib import Path
 from typing import Any
 
 from dotenv import load_dotenv
+from langchain_core.messages import AIMessage
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
+from langgraph.errors import GraphRecursionError
 
 from app.agent.graph import create_concierge_agent
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+STEP_LIMIT_MESSAGE = (
+    "I couldn't safely complete that request within the configured interaction "
+    "limit. Please try a shorter or more specific request."
+)
 
 
 async def run_conversation(
@@ -51,4 +57,11 @@ async def run_conversation(
             from langgraph.types import Command
 
             input_value = Command(resume=approval)
-        return await agent.ainvoke(input_value, config=config)
+        try:
+            return await agent.ainvoke(input_value, config=config)
+        except GraphRecursionError:
+            # Do not expose framework internals or return an unhandled 502.
+            return {
+                "messages": [AIMessage(content=STEP_LIMIT_MESSAGE)],
+                "stop_reason": "step_limit",
+            }
