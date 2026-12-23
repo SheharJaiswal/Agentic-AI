@@ -3,7 +3,11 @@ import json
 from contextlib import asynccontextmanager
 from typing import Any
 
+from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException
+
+# Load local environment configuration before authentication dependencies run.
+load_dotenv()
 
 from app.agent.runtime import run_conversation
 from app.api.auth import get_current_guest
