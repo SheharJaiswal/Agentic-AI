@@ -6,7 +6,7 @@ for consequential booking actions, conversation history and bounded execution.
 
 ## Technology
 
-- Python 3.12, FastAPI, LangGraph, LangChain OpenAI integration
+- Python 3.12, FastAPI, LangGraph, LangChain Google GenAI integration
 - MCP Python SDK over stdio via `langchain-mcp-adapters`
 - Pydantic, JSON mock data, SQLite API sessions and LangGraph checkpoints
 - Pytest and Ruff
@@ -63,7 +63,7 @@ Copy-Item .env.example .env
 
 Edit `.env`:
 
-- Set `OPENAI_API_KEY`.
+- Set `GOOGLE_API_KEY` with your Gemini API key from Google AI Studio.
 - Set `HOSTEL_APPROVAL_SECRET` to a random secret of at least 32 characters.
 - Set `HOSTEL_DEMO_TOKENS` to a JSON object mapping an opaque random bearer
   token to a mock guest ID, e.g. `{"my-long-random-token":"guest-1001"}`.
