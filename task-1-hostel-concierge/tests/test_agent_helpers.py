@@ -21,7 +21,7 @@ def test_as_dict_rejects_unexpected_payload() -> None:
 
 @pytest.mark.asyncio
 async def test_langgraph_agent_connects_to_mcp_server(monkeypatch, tmp_path) -> None:
-    from langchain_openai import ChatOpenAI
+    from langchain_google_genai import ChatGoogleGenerativeAI
 
     from app.agent.graph import create_concierge_agent
 
@@ -33,7 +33,7 @@ async def test_langgraph_agent_connects_to_mcp_server(monkeypatch, tmp_path) -> 
 
     graph = await create_concierge_agent(
         guest_id="guest-1001",
-        model=ChatOpenAI(model="gpt-4o-mini", api_key="test-key"),
+        model=ChatGoogleGenerativeAI(model="gemini-2.5-flash", google_api_key="test-key"),
     )
 
     assert "model" in graph.nodes
