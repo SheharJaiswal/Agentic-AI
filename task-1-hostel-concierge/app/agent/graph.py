@@ -9,7 +9,7 @@ from dotenv import load_dotenv
 from langchain.agents import create_agent
 from langchain_core.tools import StructuredTool
 from langchain_mcp_adapters.client import MultiServerMCPClient
-from langchain_openai import ChatOpenAI
+from langchain_google_genai import ChatGoogleGenerativeAI
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.types import interrupt
 from pydantic import BaseModel
@@ -56,7 +56,7 @@ def _as_dict(value: Any) -> dict:
 async def create_concierge_agent(
     *,
     guest_id: str,
-    model: ChatOpenAI | None = None,
+    model: ChatGoogleGenerativeAI | None = None,
     checkpointer: Any | None = None,
 ):
     """Create a guest-scoped LangGraph agent.
@@ -182,8 +182,8 @@ async def create_concierge_agent(
     )
 
     agent_tools = [booking_tool, booking_action_tool]
-    chat_model = model or ChatOpenAI(
-        model=os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
+    chat_model = model or ChatGoogleGenerativeAI(
+        model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
         temperature=0,
     )
     return create_agent(
