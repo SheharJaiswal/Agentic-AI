@@ -47,6 +47,7 @@ task-1-hostel-concierge/
 ├── data/            # Six fictional guests and booking records
 ├── docs/            # Architecture, API, MCP, traces and demo guide
 ├── tests/           # Service, API, agent and assignment scenario tests
+├── console.py       # Interactive terminal chat client
 ├── .env.example
 └── pyproject.toml
 ```
@@ -89,6 +90,36 @@ Open `http://127.0.0.1:8000/docs`. Use the bearer token configured for
 | POST | `/api/approvals/{session_id}` | Approve or reject a pending booking action |
 
 See [FastAPI API guide](docs/api.md) for request examples.
+
+## Run the interactive console
+
+The console is a thin HTTP client of the same FastAPI application. It does not
+create a second agent or connect to MCP directly. It sends the bearer token to
+FastAPI, keeps the returned `session_id` for the lifetime of the chat, and
+prompts for an explicit yes/no decision whenever the API returns a pending
+approval interrupt.
+
+Start the API in the first terminal:
+
+```powershell
+uv run uvicorn app.api.main:app --reload
+```
+
+Start the console from the project directory in a second terminal:
+
+```powershell
+uv run python console.py
+```
+
+Enter the bearer token configured in `HOSTEL_DEMO_TOKENS` when prompted.
+Alternatively, set `HOSTEL_CONSOLE_TOKEN` in your local `.env` to avoid
+entering it each time. The optional `HOSTEL_API_URL` setting defaults to
+`http://127.0.0.1:8000`.
+
+The console reuses one conversation session until the user exits. On a
+booking-action interrupt, it displays the action details, asks for approval,
+and calls the approval endpoint to resume that same LangGraph checkpoint.
+Swagger remains available for inspecting and testing the underlying API.
 
 ## MCP tools and approval boundary
 
