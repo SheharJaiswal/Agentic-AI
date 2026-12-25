@@ -158,7 +158,7 @@ checked-out and not-yet-arrived bookings. Required evaluation scenarios:
 
 ```powershell
 uv run pytest -v
-uv run ruff check app tests
+uv run ruff check app tests console.py
 ```
 
 GitHub Actions runs the test and lint checks on pushes and pull requests.
