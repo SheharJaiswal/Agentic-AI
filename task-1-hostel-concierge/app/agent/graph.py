@@ -2,9 +2,8 @@
 import json
 import os
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from zoneinfo import ZoneInfo
 from typing import Any, Literal
 
 from dotenv import load_dotenv
@@ -190,7 +189,7 @@ async def create_concierge_agent(
     )
     # Give the model an authoritative clock so words like 'tomorrow' are
     # resolved against the hostel's local timezone, not the model's prior.
-    hostel_now = datetime.now(ZoneInfo("Asia/Kolkata"))
+    hostel_now = datetime.now(timezone(timedelta(hours=5, minutes=30)))
     contextual_system_prompt = (
         f"{SYSTEM_PROMPT}\n\n"
         f"Authoritative current date and time at the hostel: "
