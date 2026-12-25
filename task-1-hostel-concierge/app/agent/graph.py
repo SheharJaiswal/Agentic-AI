@@ -1,4 +1,5 @@
 """LangGraph concierge agent connected to the Sunrise Hostel MCP server."""
+import ast
 import json
 import os
 import sys
@@ -31,9 +32,8 @@ class BookingActionInput(BaseModel):
 
 
 def _as_dict(value: Any) -> dict:
-    """Normalize MCP adapter results into a Python dictionary."""
+    """Normalize dictionaries and MCP text/structured content responses."""
     if isinstance(value, dict):
-        # Unwrap MCP CallToolResult-style envelopes; otherwise preserve dicts.
         structured = value.get("structuredContent") or value.get("structured_content")
         if isinstance(structured, dict):
             return structured
@@ -46,20 +46,28 @@ def _as_dict(value: Any) -> dict:
     if isinstance(value, str):
         try:
             parsed = json.loads(value)
-        except json.JSONDecodeError as exc:
-            raise ValueError("The hostel tool returned non-JSON text.") from exc
+        except json.JSONDecodeError:
+            try:
+                parsed = ast.literal_eval(value)
+            except (ValueError, SyntaxError) as exc:
+                raise ValueError("The hostel tool returned non-structured text.") from exc
         if isinstance(parsed, dict):
             return parsed
         return _as_dict(parsed)
 
     if isinstance(value, (list, tuple)):
+        errors = []
         for item in value:
             try:
-                return _as_dict(item)
-            except ValueError:
-                continue
+                result = _as_dict(item)
+                if result:
+                    return result
+            except ValueError as exc:
+                errors.append(exc)
+        raise ValueError("The hostel tool returned no parseable content block.") from (
+            errors[-1] if errors else None
+        )
 
-    # MCP SDK content objects (for example TextContent) expose attributes.
     structured = getattr(value, "structuredContent", None) or getattr(
         value, "structured_content", None
     )
@@ -208,7 +216,6 @@ async def create_concierge_agent(
     agent_tools = [booking_tool, booking_action_tool]
     chat_model = model or ChatGoogleGenerativeAI(
         model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
-        temperature=0,
     )
     # Give the model an authoritative clock so words like 'tomorrow' are
     # resolved against the hostel's local timezone, not the model's prior.
