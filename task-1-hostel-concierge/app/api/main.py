@@ -1,5 +1,6 @@
 """FastAPI application for the authenticated Sunrise Hostel concierge."""
 import json
+import logging
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -18,6 +19,9 @@ from app.api.schemas import (
     ConversationResponse,
 )
 from app.api.sessions import SessionStore
+
+
+logger = logging.getLogger(__name__)
 
 
 def _json_safe(value: Any) -> Any:
@@ -101,6 +105,7 @@ async def chat(
             message=request.message,
         )
     except Exception as exc:
+        logger.exception("Concierge agent failed for guest_id=%s", guest_id)
         raise HTTPException(status_code=502, detail="The concierge agent failed.") from exc
 
     approval = _extract_interrupt(result)
@@ -144,6 +149,7 @@ async def decide_approval(
             approval={"approved": request.approved},
         )
     except Exception as exc:
+        logger.exception("Could not resume concierge agent for guest_id=%s", guest_id)
         raise HTTPException(
             status_code=502, detail="Could not resume the concierge agent."
         ) from exc
