@@ -31,27 +31,62 @@ class BookingActionInput(BaseModel):
 
 
 def _as_dict(value: Any) -> dict:
-    """Normalize MCP adapter tool results into a Python dictionary."""
+    """Normalize MCP adapter results, including CallToolResult content blocks."""
     if isinstance(value, dict):
-        return value
-    if isinstance(value, str):
+        # Newer MCP adapters expose structured tool output under this key.
+        structured = value.get("structuredContent") or value.get("structured_content")
+        if isinstance(structured, dict):
+            return structured
+
+        # Depending on the adapter/version, text blocks may be wrapped in content.
+        content = value.get("content")
+        if content is not None:
+            return _as_dict(content)
+
+        text_value = value.get("text")
+        if isinstance(text_value, str):
+            return _as_dict(text_value)
+
+        # Some adapters return the structured object directly.
+        if any(key in value for key in ("status", "found", "bookings", "message")):
+            return value
+
+    elif isinstance(value, str):
         try:
             parsed = json.loads(value)
-            if isinstance(parsed, dict):
-                return parsed
         except json.JSONDecodeError:
-            pass
-    if isinstance(value, list):
+            return {"message": value}
+        if isinstance(parsed, dict):
+            return _as_dict(parsed)
+        return _as_dict(parsed)
+
+    elif isinstance(value, (list, tuple)):
         for item in value:
-            text = getattr(item, "text", None)
-            if text:
-                try:
-                    parsed = json.loads(text)
-                    if isinstance(parsed, dict):
-                        return parsed
-                except json.JSONDecodeError:
-                    continue
-    raise ValueError("The hostel tool returned an unexpected response format.")
+            try:
+                result = _as_dict(item)
+            except ValueError:
+                continue
+            if result:
+                return result
+
+    else:
+        # MCP SDK content objects (for example TextContent) expose attributes.
+        structured = getattr(value, "structuredContent", None) or getattr(
+            value, "structured_content", None
+        )
+        if isinstance(structured, dict):
+            return structured
+        content = getattr(value, "content", None)
+        if content is not None:
+            return _as_dict(content)
+        text_value = getattr(value, "text", None)
+        if isinstance(text_value, str):
+            return _as_dict(text_value)
+
+    raise ValueError(
+        "The hostel tool returned an unexpected response format "
+        f"({type(value).__name__})."
+    )
 
 
 async def create_concierge_agent(
