@@ -2,7 +2,9 @@
 import json
 import os
 import sys
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 from typing import Any, Literal
 
 from dotenv import load_dotenv
@@ -186,10 +188,22 @@ async def create_concierge_agent(
         model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
         temperature=0,
     )
+    # Give the model an authoritative clock so words like 'tomorrow' are
+    # resolved against the hostel's local timezone, not the model's prior.
+    hostel_now = datetime.now(ZoneInfo("Asia/Kolkata"))
+    contextual_system_prompt = (
+        f"{SYSTEM_PROMPT}\n\n"
+        f"Authoritative current date and time at the hostel: "
+        f"{hostel_now.isoformat(timespec='seconds')} (Asia/Kolkata). "
+        "Resolve relative dates such as today, tomorrow, and next Monday "
+        "from this timestamp. For checkout, pass the exact requested local "
+        "date and time as an ISO 8601 timestamp including +05:30. "
+        "Do not use a date inferred from your model training or prior."
+    )
     return create_agent(
         model=chat_model,
         tools=agent_tools,
-        system_prompt=SYSTEM_PROMPT,
+        system_prompt=contextual_system_prompt,
         checkpointer=checkpointer or MemorySaver(),
         name="sunrise_hostel_concierge",
     )
