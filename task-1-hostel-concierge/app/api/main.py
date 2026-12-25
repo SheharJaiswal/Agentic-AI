@@ -46,6 +46,7 @@ def _extract_interrupt(result: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def _extract_reply(result: dict[str, Any]) -> str | None:
+    """Return guest-facing text without serializing MCP metadata or signatures."""
     messages = result.get("messages", [])
     if not messages:
         return None
@@ -53,10 +54,34 @@ def _extract_reply(result: dict[str, Any]) -> str | None:
     content = getattr(last, "content", None)
     if content is None and isinstance(last, dict):
         content = last.get("content")
+
     if isinstance(content, str):
-        return content
+        # Some MCP adapter versions serialize content blocks into a JSON string.
+        try:
+            decoded = json.loads(content)
+        except json.JSONDecodeError:
+            return content
+        content = decoded
+
+    if isinstance(content, (list, tuple)):
+        text_parts = []
+        for block in content:
+            if isinstance(block, dict):
+                text_value = block.get("text")
+            else:
+                text_value = getattr(block, "text", None)
+            if isinstance(text_value, str):
+                text_parts.append(text_value)
+        if text_parts:
+            return "\\n".join(text_parts)
+
+    if isinstance(content, dict):
+        text_value = content.get("text")
+        if isinstance(text_value, str):
+            return text_value
+
     if content is not None:
-        return json.dumps(_json_safe(content))
+        return str(content)
     return None
 
 
