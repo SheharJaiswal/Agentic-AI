@@ -1,5 +1,5 @@
 import json
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -13,6 +13,12 @@ def data_file(tmp_path: Path) -> Path:
     source = Path(__file__).resolve().parents[1] / "data" / "hostel-data.json"
     data = json.loads(source.read_text(encoding="utf-8"))
     data["pending_changes"] = []
+    # Keep guest-1004 inside a valid booking window regardless of test date.
+    now = datetime.now(timezone(timedelta(hours=5, minutes=30)))
+    for booking in data["bookings"]:
+        if booking["guest_id"] == "guest-1004":
+            booking["check_in_date"] = (now - timedelta(days=1)).isoformat()
+            booking["check_out_date"] = (now + timedelta(days=5)).isoformat()
     target = tmp_path / "hostel-data.json"
     target.write_text(json.dumps(data), encoding="utf-8")
     return target
@@ -23,7 +29,7 @@ def test_checkout_action_keeps_exact_time_and_waits_for_approval(
 ) -> None:
     monkeypatch.setenv("HOSTEL_APPROVAL_SECRET", "test-secret-that-is-at-least-32-chars")
     service = HostelService("guest-1001", data_file)
-    requested_at = "2026-12-24T07:00:00+05:30"
+    requested_at = (datetime.now(timezone(timedelta(hours=5, minutes=30))) + timedelta(days=1)).isoformat()
     request = service.request_booking_action(
         "check_out",
         datetime.fromisoformat(requested_at),
@@ -58,8 +64,8 @@ def test_checkin_action_also_requires_signed_approval(
 ) -> None:
     monkeypatch.setenv("HOSTEL_APPROVAL_SECRET", "test-secret-that-is-at-least-32-chars")
     service = HostelService("guest-1004", data_file)
-    booking_start = datetime.fromisoformat("2026-12-20T12:00:00+05:30")
-    requested_at = datetime.now(booking_start.tzinfo).isoformat()
+    booking_start = datetime.now(timezone(timedelta(hours=5, minutes=30)))
+    requested_at = booking_start.isoformat()
     request = service.request_booking_action(
         "check_in",
         datetime.fromisoformat(requested_at),
