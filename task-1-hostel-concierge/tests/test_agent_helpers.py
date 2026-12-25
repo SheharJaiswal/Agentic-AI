@@ -14,6 +14,16 @@ def test_as_dict_parses_json_string() -> None:
     assert _as_dict('{"status":"ok"}') == {"status": "ok"}
 
 
+def test_as_dict_parses_mcp_text_content_block() -> None:
+    assert _as_dict([{"type": "text", "text": "{'status': 'approval_required'}"}]) == {
+        "status": "approval_required"
+    }
+
+
+def test_as_dict_unwraps_structured_content() -> None:
+    assert _as_dict({"structuredContent": {"status": "ok"}}) == {"status": "ok"}
+
+
 def test_as_dict_rejects_unexpected_payload() -> None:
     with pytest.raises(ValueError):
         _as_dict("not json")
