@@ -2,7 +2,7 @@ import json
 
 from fastapi.testclient import TestClient
 
-from app.api.main import app, store
+from app.api.main import _extract_reply, app, store
 
 
 def test_chat_requires_bearer_auth() -> None:
@@ -44,3 +44,15 @@ def test_conversation_is_owned_by_authenticated_guest(monkeypatch, tmp_path) -> 
     assert own.status_code == 200
     assert own.json()["history"][0]["content"] == "Hello"
     assert other.status_code == 404
+
+
+
+def test_extract_reply_unwraps_mcp_text_without_metadata() -> None:
+    result = {
+        "messages": [
+            {
+                "content": '[{"type":"text","text":"Your booking is confirmed.","extras":{"signature":"secret"}}]'
+            }
+        ]
+    }
+    assert _extract_reply(result) == "Your booking is confirmed."
