@@ -9,6 +9,7 @@ from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from langgraph.errors import GraphRecursionError
 
 from app.agent.graph import create_concierge_agent
+from app.guardrails import InputGuard
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -25,14 +26,13 @@ async def run_conversation(
     message: str,
     approval: dict | bool | None = None,
 ) -> dict[str, Any]:
-    """Run or resume one guest conversation using durable SQLite state.
-
-    Pass approval={"approved": True} or {"approved": False} only when resuming
-    a pending LangGraph interrupt after collecting the guest's explicit choice.
-    """
+    """Run or resume one guest conversation using durable SQLite state."""
     load_dotenv()
-    if not guest_id.strip() or not session_id.strip():
-        raise ValueError("Authenticated guest_id and session_id are required.")
+    guest_id = InputGuard.validate_guest_id(guest_id)
+    session_id = InputGuard.validate_session_id(session_id)
+    InputGuard.validate_approval(approval)
+    if approval is None:
+        message = InputGuard.validate_message(message)
 
     db_path = Path(
         os.getenv(
@@ -60,7 +60,6 @@ async def run_conversation(
         try:
             return await agent.ainvoke(input_value, config=config)
         except GraphRecursionError:
-            # Do not expose framework internals or return an unhandled 502.
             return {
                 "messages": [AIMessage(content=STEP_LIMIT_MESSAGE)],
                 "stop_reason": "step_limit",
