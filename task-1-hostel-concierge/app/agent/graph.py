@@ -17,6 +17,7 @@ from langgraph.types import interrupt
 from pydantic import BaseModel
 
 from app.agent.prompts import SYSTEM_PROMPT
+from app.guardrails import ActionGuard, InputGuard, ToolGuard
 from app.mcp_server.approval import issue_approval_token
 
 
@@ -85,6 +86,7 @@ def _as_dict(value: Any) -> dict:
         f"({type(value).__name__})."
     )
 
+
 async def create_concierge_agent(
     *,
     guest_id: str,
@@ -93,12 +95,10 @@ async def create_concierge_agent(
 ):
     """Create a guest-scoped LangGraph agent.
 
-    The guest_id must come from authenticated application context, never from
-    the chat prompt. Approval tokens are created only inside trusted graph code.
+    guest_id must come from authenticated application context, never the prompt.
     """
     load_dotenv()
-    if not guest_id.strip():
-        raise ValueError("A trusted authenticated guest_id is required.")
+    guest_id = InputGuard.validate_guest_id(guest_id)
 
     approval_secret = os.getenv("HOSTEL_APPROVAL_SECRET", "")
     if len(approval_secret.encode("utf-8")) < 32:
@@ -125,15 +125,7 @@ async def create_concierge_agent(
     )
     mcp_tools = await mcp_client.get_tools()
     tools_by_name = {tool.name: tool for tool in mcp_tools}
-
-    required = {"get_my_booking", "request_booking_action"}
-    missing = required.difference(tools_by_name)
-    if missing:
-        raise RuntimeError(f"MCP server is missing required tools: {sorted(missing)}")
-    if set(tools_by_name) != required:
-        raise RuntimeError(
-            f"Expected exactly two MCP tools; found {sorted(tools_by_name)}."
-        )
+    ToolGuard.validate_tool_names(set(tools_by_name))
 
     booking_tool = tools_by_name["get_my_booking"]
     action_tool = tools_by_name["request_booking_action"]
@@ -143,7 +135,9 @@ async def create_concierge_agent(
         reason: str,
         requested_at: str | None = None,
     ) -> str:
-        """Request an action and pause for explicit guest approval."""
+        """Validate, request, and pause for explicit guest approval."""
+        ToolGuard.assert_allowed("request_booking_action")
+        ActionGuard.validate_request(action, reason, requested_at)
 
         request_result = _as_dict(
             await action_tool.ainvoke(
@@ -217,8 +211,6 @@ async def create_concierge_agent(
     chat_model = model or ChatGoogleGenerativeAI(
         model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
     )
-    # Give the model an authoritative clock so words like 'tomorrow' are
-    # resolved against the hostel's local timezone, not the model's prior.
     hostel_now = datetime.now(timezone(timedelta(hours=5, minutes=30)))
     contextual_system_prompt = (
         f"{SYSTEM_PROMPT}\n\n"

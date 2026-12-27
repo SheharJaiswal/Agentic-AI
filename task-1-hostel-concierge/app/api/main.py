@@ -7,7 +7,6 @@ from typing import Any
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException
 
-# Load local environment configuration before authentication dependencies run.
 load_dotenv()
 
 from app.agent.runtime import run_conversation
@@ -19,6 +18,7 @@ from app.api.schemas import (
     ConversationResponse,
 )
 from app.api.sessions import SessionStore
+from app.guardrails import InputGuard, ResponseGuard
 
 
 logger = logging.getLogger(__name__)
@@ -56,11 +56,10 @@ def _extract_reply(result: dict[str, Any]) -> str | None:
         content = last.get("content")
 
     if isinstance(content, str):
-        # Some MCP adapter versions serialize content blocks into a JSON string.
         try:
             decoded = json.loads(content)
         except json.JSONDecodeError:
-            return content
+            return ResponseGuard.validate_guest_reply(content)
         content = decoded
 
     if isinstance(content, (list, tuple)):
@@ -73,15 +72,15 @@ def _extract_reply(result: dict[str, Any]) -> str | None:
             if isinstance(text_value, str):
                 text_parts.append(text_value)
         if text_parts:
-            return "\\n".join(text_parts)
+            return ResponseGuard.validate_guest_reply("\\n".join(text_parts))
 
     if isinstance(content, dict):
         text_value = content.get("text")
         if isinstance(text_value, str):
-            return text_value
+            return ResponseGuard.validate_guest_reply(text_value)
 
     if content is not None:
-        return str(content)
+        return ResponseGuard.validate_guest_reply(str(content))
     return None
 
 
@@ -109,6 +108,12 @@ async def chat(
     request: ChatRequest,
     guest_id: str = Depends(get_current_guest),
 ) -> ChatResponse:
+    try:
+        guest_id = InputGuard.validate_guest_id(guest_id)
+        message = InputGuard.validate_message(request.message)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
     session = (
         store.create(guest_id)
         if request.session_id is None
@@ -116,7 +121,6 @@ async def chat(
     )
     if session is None:
         raise HTTPException(status_code=404, detail="Conversation not found.")
-
     if session["pending_approval"] is not None:
         raise HTTPException(
             status_code=409,
@@ -127,7 +131,7 @@ async def chat(
         result = await run_conversation(
             guest_id=guest_id,
             session_id=session["session_id"],
-            message=request.message,
+            message=message,
         )
     except Exception as exc:
         logger.exception("Concierge agent failed for guest_id=%s", guest_id)
@@ -136,7 +140,7 @@ async def chat(
     approval = _extract_interrupt(result)
     reply = _extract_reply(result)
     history = session["history"] + [
-        {"role": "user", "content": request.message},
+        {"role": "user", "content": message},
         {"role": "assistant", "content": reply, "approval": approval},
     ]
     store.update(
